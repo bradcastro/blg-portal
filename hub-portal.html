@@ -219,6 +219,19 @@
   #toast.show { opacity: 1; }
   #toast.success { background: var(--success); }
   #toast.error   { background: var(--error); }
+  .id-chip { display:inline-block; font-weight:700; letter-spacing:.04em; border-radius:6px; padding:1px 7px; font-size:11px; }
+  .id-chip.leader { background:var(--navy); color:var(--gold-light); }
+  .id-chip.group { background:#E7F6EE; color:#146C3A; border:1px solid #1F8A4C; }
+  .blg-input-wrap.waiting { border-color: var(--gold); }
+  .batch-card { background:var(--white); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:22px; box-shadow:var(--shadow); }
+  .batch-help { color:var(--muted); font-size:13px; margin:-6px 0 12px; line-height:1.5; }
+  .batch-tools { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .batch-row { border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:8px; background:var(--cream); }
+  .batch-row .yn-btns { max-width:220px; }
+  .batch-row .count-input { width:108px; height:40px; }
+  .batch-controls { display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap; }
+  .batch-confirm-list { max-height:240px; overflow:auto; margin:8px 0 12px; font-size:13px; }
+  .practice-banner { background:#FFF4D6; color:#5C4308; text-align:center; padding:8px 12px; font-size:13px; font-weight:600; }
 
   .empty-state { text-align: center; padding: 36px 20px; color: var(--muted); }
   .empty-state p { font-size: 14px; }
@@ -259,6 +272,7 @@
 </style>
 </head>
 <body>
+<div id="demo-banner" class="practice-banner" style="display:none">Practice mode. Nothing is sent to the registry.</div>
 
 <header class="site-header">
   <a href="index.html" class="logo">
@@ -447,6 +461,18 @@
     <div class="stat-card"><div class="stat-num" id="stat-total-groups">—</div><div class="stat-label">Total Network Groups</div></div>
   </div>
 
+  <section id="batch-card" class="batch-card" style="display:none">
+    <div class="section-heading"><h3>Report my groups</h3></div>
+    <p class="batch-help">Mark only the groups you are reporting. Blank rows are skipped. Every row uses the meeting date above. A leader number and a group number are different: groups are shown as GRP-.</p>
+    <div id="batch-status" class="info-banner" style="display:none"></div>
+    <div class="batch-tools">
+      <div class="form-row" style="flex:1;margin:0"><label for="batch-date">Meeting date</label><input type="date" class="form-input" id="batch-date" data-cap-today></div>
+      <div class="form-row" style="flex:1.4;margin:0"><label for="batch-filter">Find a group</label><input type="search" class="form-input" id="batch-filter" placeholder="Name or GRP number" oninput="renderBatchList()"></div>
+    </div>
+    <div id="batch-list"></div>
+    <button type="button" class="btn btn-success" id="batch-submit" style="width:100%;margin-top:12px" onclick="openBatchConfirm()">Submit reported groups</button>
+  </section>
+
   <!-- Role setup prompt -->
   <div class="setup-card" id="setup-prompt" style="display:none">
     <h3>Set Up Your Role</h3>
@@ -508,6 +534,19 @@
 <!-- ════════════════════════════════ MODALS ════════════════════════════════ -->
 
 <!-- Check-in -->
+<div class="modal-overlay" id="batch-confirm-modal">
+  <div class="modal" style="max-width:520px;max-height:90vh;overflow:auto">
+    <button class="modal-close" onclick="closeModal('batch-confirm-modal')">✕</button>
+    <div class="modal-title">Confirm these check-ins</div>
+    <div class="modal-sub" id="batch-confirm-sub">Check the group names before sending.</div>
+    <div class="batch-confirm-list" id="batch-confirm-list"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('batch-confirm-modal')">Go back</button>
+      <button class="btn btn-success" id="batch-confirm-btn" onclick="submitBatch()">Send</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="checkin-modal">
   <div class="modal" style="max-width:500px;max-height:90vh;overflow-y:auto">
     <button class="modal-close" onclick="closeModal('checkin-modal')">✕</button>
@@ -524,7 +563,7 @@
     </div>
 
     <div id="ci-met-fields" style="display:none">
-      <div class="form-row"><label>Date of Meeting</label><input type="date" class="form-input" id="checkin-date"></div>
+      <div class="form-row"><label for="checkin-date">Date of meeting</label><input type="date" class="form-input" id="checkin-date" data-cap-today><div style="font-size:11px;color:var(--muted);margin-top:4px">Cannot be after today.</div></div>
       <div class="form-row"><label>Number of Attendees</label><input type="number" class="form-input" id="checkin-count" min="1" placeholder="e.g. 8"></div>
 
       <div class="form-row">
@@ -621,10 +660,10 @@
     <div class="blg-field">
       <label for="ag-suffix">BLG Group ID</label>
       <div class="blg-input-wrap" id="ag-wrap">
-        <span class="blg-prefix">BLG-</span>
+        <span class="blg-prefix">GRP-</span>
         <div class="id-wrap">
           <input type="text" class="blg-suffix-input" id="ag-suffix"
-            placeholder="G0001" maxlength="6"
+            placeholder="00001" maxlength="5" inputmode="numeric"
             oninput="onAGInput(this)" autocomplete="off" style="letter-spacing:0.05em">
           <span class="id-status" id="ag-icon"></span>
         </div>
@@ -753,10 +792,16 @@
 
 <!-- ════════════════════════════════ SCRIPT ════════════════════════════════ -->
 <script src="blg-reports.js"></script>
+<script src="blg-checkin.js"></script>
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbxmSUtTk50by7M-Y3-RuTrRlnUjw42UwsFDm2PavJmmsp9cbDoh2_qdVLL7IvpFjisB9A/exec';
 
 let session = null; // { uid, first, last, role, reportsTo }
+const guards = BLGCheckin.createLookupGuard();
+let serverGroups = [];
+let batchEdits = {};
+let batchPending = [];
+let hubCheckinRequestId = '';
 let lastReportRows = [];
 let localData = {}; // cached localStorage data
 let entryRole = null;  // role chosen during login flow
@@ -788,10 +833,11 @@ function onEntryInput(input) {
   clearTimeout(entryTimer);
   setEntryState('idle');
   session = null;
-  if (input.value.length < 5) return;
+  if (input.value.length < 5) { guards.start('entry'); return; }
   setEntryState('loading');
   const uid = 'BLG-' + input.value.padStart(5, '0');
-  entryTimer = setTimeout(() => lookupEntry(uid), 500);
+  const token = guards.start('entry');
+  entryTimer = setTimeout(() => lookupEntry(uid, token), 500);
 }
 
 function setEntryState(state, data) {
@@ -821,6 +867,14 @@ function setEntryState(state, data) {
     document.getElementById('entry-name').textContent = 'Leader not found';
     document.getElementById('entry-meta').textContent = 'No leader found with this BLG ID.';
     result.classList.add('show');
+  } else if (state === 'offline' || state === 'server') {
+    wrap.classList.add('waiting');
+    icon.innerHTML = '<span style="color:var(--gold);font-size:18px">!</span>';
+    document.getElementById('entry-name').textContent = state === 'offline' ? 'No connection' : 'Registry problem';
+    document.getElementById('entry-meta').textContent = state === 'offline'
+      ? 'The leader number was not checked. Try again when you have a signal.'
+      : 'The registry had a problem. Your number may be correct. Wait and try again.';
+    result.classList.add('show');
   } else if (state === 'group-offer') {
     wrap.classList.add('invalid');
     icon.innerHTML = '<span style="color:var(--gold);font-size:18px">🏘</span>';
@@ -832,9 +886,10 @@ function setEntryState(state, data) {
   }
 }
 
-async function lookupEntry(uid) {
+async function lookupEntry(uid, token) {
   try {
     const data = await apiGet({ type: 'lookupLeader', uid });
+    if (!guards.isCurrent('entry', token)) return;
     if (data.found) {
       session = { uid, first: data.first || data.firstName || '', last: data.last || data.lastName || '', role: data.role || '', reportsTo: data.reportsTo || '' };
       setEntryState('found', { ...session, uid });
@@ -848,22 +903,28 @@ async function lookupEntry(uid) {
         document.getElementById('entry-step-2').style.display = 'block';
         document.getElementById('enter-btn').disabled = true;
       }
-    } else {
+    } else if (data && data.found === false) {
       // Not a leader — check if it's a group ID
       try {
         const gData = await apiGet({ type: 'lookupGroup', uid });
-        if (gData.found) {
+        if (!guards.isCurrent('entry', token)) return;
+        if (gData && gData.found === true) {
           setEntryState('group-offer', { uid, group: gData });
-        } else {
+        } else if (gData && gData.found === false) {
           setEntryState('notfound');
+        } else {
+          setEntryState('server');
         }
       } catch(e2) {
-        setEntryState('notfound');
+        if (!guards.isCurrent('entry', token)) return;
+        setEntryState(e2.kind === 'offline' ? 'offline' : 'server');
       }
+    } else {
+      setEntryState('server');
     }
   } catch(e) {
-    setEntryState('idle');
-    showToast('Connection error — please try again.', 'error');
+    if (!guards.isCurrent('entry', token)) return;
+    setEntryState(e.kind === 'offline' ? 'offline' : 'server');
   }
 }
 
@@ -1093,8 +1154,9 @@ async function submitGroupLeaderReg() {
 function renderDashboard() {
   const role = session.role || '';
   document.getElementById('dash-name').textContent = session.first + ' ' + session.last;
-  document.getElementById('dash-uid').textContent  = session.uid;
+  document.getElementById('dash-uid').textContent  = 'Leader ' + session.uid;
   document.getElementById('dash-role-badge').textContent = role || 'No Role Set';
+  loadBatchGroups();
 
   if (!role) {
     document.getElementById('setup-prompt').style.display = 'block';
@@ -1178,7 +1240,7 @@ function renderHPView() {
             <div class="group-dot"></div>
             <div class="group-info">
               <div class="g-name">${g.name || g.uid}</div>
-              <div class="g-meta">${g.uid}${g.city ? ' · ' + g.city : ''}</div>
+              <div class="g-meta"><span class="id-chip group">${gid(g.uid)}</span>${g.city ? ' · ' + g.city : ''}</div>
             </div>
             <div class="group-actions">
               <button class="btn btn-outline btn-xs" onclick="openCheckin('${g.uid}','${esc(g.name||g.uid)}')">Check In</button>
@@ -1217,7 +1279,7 @@ function renderPPView() {
       <div class="group-dot"></div>
       <div class="group-info">
         <div class="g-name">${g.name || g.uid}</div>
-        <div class="g-meta">${g.uid}${g.city ? ' · ' + g.city : ''}</div>
+        <div class="g-meta"><span class="id-chip group">${gid(g.uid)}</span>${g.city ? ' · ' + g.city : ''}</div>
       </div>
       <div class="group-actions">
         <button class="btn btn-outline btn-xs" onclick="openCheckin('${g.uid}','${esc(g.name||g.uid)}')">Check In</button>
@@ -1260,36 +1322,46 @@ function openAddGroupModal() {
 }
 
 function onAGInput(input) {
-  input.value = input.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 6);
+  input.value = input.value.replace(/[^0-9]/g, '').slice(0, 5);
   clearTimeout(agTimer);
   verifiedGroup = null;
   resetLookup('ag-wrap', 'ag-icon', 'ag-result', 'ag-confirm-btn');
-  if (input.value.length < 4) return;
+  if (input.value.length < 5) { guards.start('group'); return; }
   document.getElementById('ag-icon').innerHTML = '<div class="spinner"></div>';
-  const uid = 'BLG-' + input.value.toUpperCase();
-  agTimer = setTimeout(() => lookupGroup(uid), 600);
+  const uid = BLGCheckin.canonicalUid('GRP-' + input.value);
+  const token = guards.start('group');
+  agTimer = setTimeout(() => lookupGroup(uid, token), 600);
 }
 
-async function lookupGroup(uid) {
+async function lookupGroup(uid, token) {
   try {
     const data = await apiGet({ type: 'lookupGroup', uid });
+    if (!guards.isCurrent('group', token)) return;
     document.getElementById('ag-icon').innerHTML = '';
-    if (data.found) {
+    if (data && data.found === true) {
       document.getElementById('ag-wrap').classList.add('valid');
       document.getElementById('ag-icon').innerHTML = '<span style="color:var(--success);font-size:18px">✓</span>';
-      document.getElementById('ag-name').textContent = data.name || uid;
-      document.getElementById('ag-meta').textContent = uid + (data.city ? ' · ' + data.city : '') + (data.country ? ', ' + data.country : '');
+      const name = data.groupName || data.name || uid;
+      const leader = ((data.leaderFirst || '') + ' ' + (data.leaderLast || '')).trim();
+      document.getElementById('ag-name').textContent = name;
+      document.getElementById('ag-meta').textContent = gid(uid) + (leader ? ' · Leader ' + leader + ' ' + lid(data.leaderUid || '') : '') + (data.city ? ' · ' + data.city : '');
       document.getElementById('ag-result').classList.add('show');
-      verifiedGroup = { uid, name: data.name || uid, city: data.city || '', country: data.country || '' };
+      verifiedGroup = { uid, name: name, city: data.city || '', country: data.country || '', leaderName: leader, leaderUid: data.leaderUid || '' };
       document.getElementById('ag-confirm-btn').disabled = false;
-    } else {
+    } else if (data && data.found === false) {
       document.getElementById('ag-wrap').classList.add('invalid');
       document.getElementById('ag-icon').innerHTML = '<span style="color:var(--error);font-size:18px">✗</span>';
       document.getElementById('ag-name').textContent = 'Group not found';
-      document.getElementById('ag-meta').textContent = uid + ' does not match any registered group.';
+      document.getElementById('ag-meta').textContent = gid(uid) + ' is not in the registry. Check the digits.';
       document.getElementById('ag-result').classList.add('show');
+    } else {
+      showToast('The registry had a problem. The number may be correct. Wait and try again.', 'error');
     }
-  } catch(e) { document.getElementById('ag-icon').innerHTML = ''; showToast('Connection error.', 'error'); }
+  } catch(e) {
+    if (!guards.isCurrent('group', token)) return;
+    document.getElementById('ag-icon').innerHTML = '';
+    showToast(e.kind === 'offline' ? 'No connection. Try again when you have a signal.' : 'The registry had a problem. The number may be correct. Wait and try again.', 'error');
+  }
 }
 
 function confirmAddGroup() {
@@ -1460,11 +1532,18 @@ function setCiMul(val) {
   document.getElementById('ci-mul-leader-row').style.display = val ? 'block' : 'none';
 }
 
-function openCheckin(groupUID, groupName) {
+function openCheckin(groupUID, groupName, leaderName, leaderUid) {
+  if (serverGroups.length && !BLGCheckin.groupIsSelectable(serverGroups, groupUID)) {
+    showToast('That group is not linked to your leader number.', 'error');
+    return;
+  }
   ciMet = null; ciNew = null; ciDec = null; ciTest = null; ciMul = null;
+  hubCheckinRequestId = BLGCheckin.createRequestId();
   document.getElementById('checkin-group-uid').value = groupUID;
-  document.getElementById('checkin-group-label').textContent = groupName;
-  document.getElementById('checkin-date').value = new Date().toISOString().split('T')[0];
+  const leaderBit = leaderName ? ' · Leader ' + leaderName + ' ' + lid(leaderUid || (session && session.uid)) : '';
+  document.getElementById('checkin-group-label').textContent = (groupName || 'Group') + ' · ' + gid(groupUID) + leaderBit + '. Spreadsheet ID ' + BLGCheckin.canonicalUid(groupUID) + '.';
+  document.getElementById('checkin-date').max = BLGCheckin.localToday();
+  document.getElementById('checkin-date').value = BLGCheckin.localToday();
   document.getElementById('checkin-count').value = '';
   document.getElementById('checkin-new-count').value = '';
   document.getElementById('checkin-dec-notes').value = '';
@@ -1481,49 +1560,52 @@ function openCheckin(groupUID, groupName) {
   openModal('checkin-modal');
 }
 
-function getWeekKey(dateStr) {
-  const d = new Date(dateStr);
-  const jan1 = new Date(d.getFullYear(), 0, 1);
-  const week = Math.ceil(((d - jan1) / 86400000 + jan1.getDay() + 1) / 7);
-  return d.getFullYear() + '-W' + String(week).padStart(2, '0');
-}
-
 async function submitCheckin() {
   if (ciMet === null) { showToast('Please answer: Did the group meet?', 'error'); return; }
   const groupUID = document.getElementById('checkin-group-uid').value;
   const date     = document.getElementById('checkin-date').value;
   const count    = parseInt(document.getElementById('checkin-count').value) || 0;
-
-  if (ciMet && (!date || count < 1)) { showToast('Please enter the meeting date and attendee count.', 'error'); return; }
-
-  const payload = {
-    type:           'checkin',
-    uid:            groupUID,
-    met:            ciMet ? 'YES' : 'NO',
-    date:           date,
-    count:          ciMet ? count : 0,
-    week:           date ? getWeekKey(date) : '',
-    newPeople:      ciMet ? (ciNew  === true ? 'YES' : 'NO') : 'NO',
-    newPeopleCount: ciNew  ? (parseInt(document.getElementById('checkin-new-count').value) || 0) : 0,
-    decision:       ciMet ? (ciDec  === true ? 'YES' : 'NO') : 'NO',
-    decisionNotes:  ciDec  ? document.getElementById('checkin-dec-notes').value : '',
-    testimony:      ciMet ? (ciTest === true ? 'YES' : 'NO') : 'NO',
+  const dateError = BLGCheckin.validateMeetingDate(date, BLGCheckin.localToday());
+  if (dateError) { showToast(dateError, 'error'); return; }
+  if (ciMet && count < 1) { showToast('Please enter the attendee count.', 'error'); return; }
+  if (serverGroups.length && !BLGCheckin.groupIsSelectable(serverGroups, groupUID)) {
+    showToast('That group is not linked to your leader number.', 'error');
+    return;
+  }
+  if (!hubCheckinRequestId) hubCheckinRequestId = BLGCheckin.createRequestId();
+  const payload = BLGCheckin.buildCheckinPayload({
+    groupUid: groupUID,
+    leaderUid: session && session.uid,
+    met: ciMet ? 'YES' : 'NO',
+    date: date,
+    count: ciMet ? count : 0,
+    clientRequestId: hubCheckinRequestId,
+    newPeople: ciMet ? (ciNew === true ? 'YES' : 'NO') : 'NO',
+    newPeopleCount: ciNew ? (parseInt(document.getElementById('checkin-new-count').value) || 0) : 0,
+    decision: ciMet ? (ciDec === true ? 'YES' : 'NO') : 'NO',
+    decisionNotes: ciDec ? document.getElementById('checkin-dec-notes').value : '',
+    testimony: ciMet ? (ciTest === true ? 'YES' : 'NO') : 'NO',
     testimonyNotes: ciTest ? document.getElementById('checkin-test-notes').value : '',
-    multiplied:     ciMet ? (ciMul  === true ? 'YES' : 'NO') : 'NO',
-    newLeaderName:  ciMul  ? document.getElementById('checkin-mul-leader').value : ''
-  };
+    multiplied: ciMet ? (ciMul === true ? 'YES' : 'NO') : 'NO',
+    newLeaderName: ciMul ? document.getElementById('checkin-mul-leader').value : ''
+  });
+  payload.week = BLGCheckin.isoWeekKey(payload.meetingDate);
 
   const btn = document.getElementById('checkin-submit-btn');
   btn.disabled = true; btn.textContent = 'Submitting…';
-  try {
-    const data = await apiPost(payload);
-    if (data.success) {
-      showToast('Check-in submitted!', 'success');
-      closeModal('checkin-modal');
-    } else {
-      showToast(data.message || 'Submission failed.', 'error');
-    }
-  } catch(e) { showToast('Connection error. Please try again.', 'error'); }
+  const result = await BLGCheckin.fetchJson(API, { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify(payload) }, { retries: 2, timeoutMs: 20000 });
+  const outcome = BLGCheckin.interpretCheckinResult(result);
+  if (outcome.state === 'saved') {
+    showToast('Check-in recorded for ' + gid(groupUID) + '.', 'success');
+    closeModal('checkin-modal');
+    hubCheckinRequestId = '';
+  } else if (outcome.state === 'queued') {
+    BLGCheckin.saveQueue(localStorage, BLGCheckin.enqueueCheckin(BLGCheckin.loadQueue(localStorage), payload));
+    showToast(outcome.message, 'error');
+    closeModal('checkin-modal');
+  } else {
+    showToast(outcome.message, 'error');
+  }
   btn.disabled = false; btn.textContent = 'Submit ✓';
 }
 
@@ -1664,20 +1746,262 @@ function showToast(msg, type) {
   t._t = setTimeout(() => { t.className = ''; }, 3200);
 }
 
+function gid(uid) { return BLGCheckin.groupLabel(uid); }
+function lid(uid) { return BLGCheckin.leaderLabel(uid); }
+function htmlEscape(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+  });
+}
+
+async function apiSend(method, url, body) {
+  const options = { method: method, cache: 'no-store' };
+  if (body) {
+    options.headers = { 'Content-Type': 'text/plain' };
+    options.body = JSON.stringify(body);
+  }
+  const result = await BLGCheckin.fetchJson(url, options, { retries: method === 'POST' ? 2 : 1, timeoutMs: 20000 });
+  if (result.kind !== 'ok') {
+    const error = new Error(result.message);
+    error.kind = result.kind;
+    throw error;
+  }
+  return result.body;
+}
 async function apiGet(params) {
   const qs = Object.entries(params).map(([k,v]) => encodeURIComponent(k)+'='+encodeURIComponent(v)).join('&');
-  const res = await fetch(API + '?' + qs);
-  return res.json();
+  return apiSend('GET', API + '?' + qs);
 }
 async function apiPost(body) {
-  const res = await fetch(API, { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify(body) });
-  return res.json();
+  return apiSend('POST', API, body);
+}
+
+function capMeetingDates() {
+  const today = BLGCheckin.localToday();
+  document.querySelectorAll('[data-cap-today]').forEach(function (input) {
+    input.max = today;
+    if (input.value && input.value > today) input.value = today;
+  });
+}
+
+async function loadBatchGroups() {
+  const card = document.getElementById('batch-card');
+  const status = document.getElementById('batch-status');
+  if (!session || !session.uid) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  status.style.display = 'flex';
+  status.textContent = 'Loading your groups…';
+  try {
+    const newer = await BLGCheckin.fetchJson(API + '?' + new URLSearchParams({ type: 'getLeaderGroups', uid: session.uid }), { method: 'GET' }, { retries: 1, timeoutMs: 20000 });
+    let listed = { ok: false, groups: [] };
+    if (newer.kind === 'ok' && newer.body && newer.body.success && Array.isArray(newer.body.groups)) {
+      listed = BLGCheckin.groupsForCheckin(newer.body, session);
+    }
+    if (!listed.ok) {
+      const hier = await apiGet({ type: 'getHierarchy', uid: session.uid });
+      listed = BLGCheckin.groupsForCheckin(hier, session);
+    }
+    if (!listed.ok) {
+      status.textContent = listed.message || 'Your groups could not be loaded.';
+      return;
+    }
+    serverGroups = listed.groups;
+    status.style.display = serverGroups.length ? 'none' : 'flex';
+    if (!serverGroups.length) status.textContent = 'No groups are linked to this leader number yet.';
+    if (!document.getElementById('batch-date').value) document.getElementById('batch-date').value = BLGCheckin.localToday();
+    capMeetingDates();
+    renderBatchList();
+  } catch (e) {
+    status.style.display = 'flex';
+    status.textContent = e.kind === 'offline'
+      ? 'No connection. The group list will load when you have a signal.'
+      : 'The registry had a problem. Your number may be correct. Wait and try again.';
+  }
+}
+
+function renderBatchList() {
+  const filter = (document.getElementById('batch-filter').value || '').trim().toLowerCase();
+  const rows = serverGroups.filter(function (group) {
+    if (!filter) return true;
+    return (group.name + ' ' + group.city + ' ' + gid(group.uid) + ' ' + group.leaderName).toLowerCase().indexOf(filter) !== -1;
+  });
+  const list = document.getElementById('batch-list');
+  if (!rows.length) {
+    list.innerHTML = '<div class="empty-state"><p>' + (serverGroups.length ? 'No group matches that search.' : 'No groups yet.') + '</p></div>';
+    return;
+  }
+  list.innerHTML = '<div class="field-hint" style="margin-bottom:8px;color:var(--muted);font-size:12px">Showing ' + rows.length + ' of ' + serverGroups.length + '</div>' + rows.map(function (group) {
+    const edit = batchEdits[group.uid] || {};
+    const yes = edit.met === 'YES' ? ' active-yes' : '';
+    const no = edit.met === 'NO' ? ' active-no' : '';
+    return '<div class="batch-row" data-uid="' + htmlEscape(group.uid) + '">' +
+      '<div class="g-name">' + htmlEscape(group.name || 'Untitled group') + '</div>' +
+      '<div class="g-meta"><span class="id-chip group">' + htmlEscape(gid(group.uid)) + '</span> · Leader ' + htmlEscape(group.leaderName || '') + ' <span class="id-chip leader">' + htmlEscape(lid(group.leaderUid)) + '</span>' +
+      (group.city ? ' · ' + htmlEscape(group.city) : '') + '</div>' +
+      '<div class="batch-controls">' +
+        '<div class="yn-btns"><button type="button" class="yn-btn' + yes + '" data-met="YES">Met</button><button type="button" class="yn-btn' + no + '" data-met="NO">Did not meet</button></div>' +
+        '<input type="number" min="1" inputmode="numeric" class="form-input count-input" placeholder="Attendance" value="' + htmlEscape(edit.count || '') + '">' +
+      '</div></div>';
+  }).join('');
+}
+
+function openBatchConfirm() {
+  const date = document.getElementById('batch-date').value;
+  const dateError = BLGCheckin.validateMeetingDate(date, BLGCheckin.localToday());
+  if (dateError) { showToast(dateError, 'error'); return; }
+  batchPending = [];
+  serverGroups.forEach(function (group) {
+    const edit = batchEdits[group.uid];
+    if (!edit || (edit.met !== 'YES' && edit.met !== 'NO')) return;
+    if (edit.met === 'YES' && !(parseInt(edit.count, 10) > 0)) {
+      batchPending.push({ error: (group.name || gid(group.uid)) + ' needs an attendance number.' });
+      return;
+    }
+    if (!edit.clientRequestId || edit.requestDate !== date) {
+      edit.clientRequestId = BLGCheckin.createRequestId();
+      edit.requestDate = date;
+    }
+    batchPending.push(BLGCheckin.buildCheckinPayload({
+      groupUid: group.uid,
+      leaderUid: session.uid,
+      met: edit.met,
+      count: edit.count,
+      meetingDate: date,
+      clientRequestId: edit.clientRequestId
+    }));
+  });
+  const problems = batchPending.filter(function (item) { return item.error; });
+  if (problems.length) { showToast(problems[0].error, 'error'); return; }
+  if (!batchPending.length) { showToast('Mark at least one group as met or did not meet.', 'error'); return; }
+  batchPending.forEach(function (item) { item.week = BLGCheckin.isoWeekKey(item.meetingDate); });
+  const who = (session.first + ' ' + session.last).trim();
+  document.getElementById('batch-confirm-sub').textContent = who + ' · Leader ' + lid(session.uid) + ' · ' + fmtBatchDate(date) + ' · ' + batchPending.length + ' group' + (batchPending.length === 1 ? '' : 's');
+  document.getElementById('batch-confirm-list').innerHTML = batchPending.map(function (item) {
+    const group = serverGroups.filter(function (row) { return row.uid === item.uid; })[0] || {};
+    return '<div>' + htmlEscape(group.name || 'Group') + ' · ' + htmlEscape(gid(item.uid)) + ' · ' + (item.met === 'YES' ? htmlEscape(item.count) + ' attended' : 'did not meet') + ' · Leader ' + htmlEscape(group.leaderName || '') + '</div>';
+  }).join('');
+  openModal('batch-confirm-modal');
+}
+
+function fmtBatchDate(iso) {
+  const parts = String(iso || '').split('-');
+  if (parts.length < 3) return iso;
+  return new Date(+parts[0], +parts[1] - 1, +parts[2]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+async function submitBatch() {
+  const btn = document.getElementById('batch-confirm-btn');
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+  const packet = {
+    type: 'batchCheckin',
+    leaderUid: session.uid,
+    clientRequestId: BLGCheckin.createRequestId(),
+    items: batchPending
+  };
+  const result = await BLGCheckin.fetchJson(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(packet) }, { retries: 1, timeoutMs: 25000 });
+  const unsupported = result.kind === 'ok' && result.body && /unknown type/i.test(String(result.body.error || result.body.message || ''));
+  if (result.kind === 'ok' && result.body && result.body.batch && result.body.success) {
+    applyBatchResults(result.body.results || []);
+  } else if (unsupported || (result.kind === 'ok' && result.body && result.body.success === false && /unknown type/i.test(String(result.body.error || '')))) {
+    await submitBatchOneByOne();
+  } else if (result.kind === 'offline' || result.kind === 'server') {
+    queueBatch(batchPending);
+    showToast('Saved on this phone. It will send when you have a connection.', 'error');
+    closeModal('batch-confirm-modal');
+  } else {
+    showToast((result.body && (result.body.error || result.body.message)) || result.message || 'The registry did not accept these check-ins.', 'error');
+  }
+  btn.disabled = false;
+  btn.textContent = 'Send';
+}
+
+function applyBatchResults(results) {
+  let saved = 0;
+  const retry = [];
+  results.forEach(function (row, index) {
+    if (row && row.success) {
+      saved += 1;
+      const uid = row.groupUid || (batchPending[index] && batchPending[index].uid);
+      if (uid && batchEdits[uid]) batchEdits[uid].met = null;
+    } else if (batchPending[index]) retry.push(batchPending[index]);
+  });
+  if (retry.length) queueBatch(retry);
+  closeModal('batch-confirm-modal');
+  renderBatchList();
+  showToast(saved + ' check-in' + (saved === 1 ? '' : 's') + ' recorded' + (retry.length ? '. ' + retry.length + ' saved on this phone.' : '.'), saved ? 'success' : 'error');
+}
+
+async function submitBatchOneByOne() {
+  const remain = [];
+  let saved = 0;
+  for (let i = 0; i < batchPending.length; i++) {
+    document.getElementById('batch-confirm-btn').textContent = 'Sending ' + (i + 1) + ' of ' + batchPending.length + '…';
+    const result = await BLGCheckin.fetchJson(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(batchPending[i]) }, { retries: 1, timeoutMs: 20000 });
+    const outcome = BLGCheckin.interpretCheckinResult(result);
+    if (outcome.state === 'saved') {
+      saved += 1;
+      const uid = batchPending[i].uid;
+      if (batchEdits[uid]) { batchEdits[uid].met = null; batchEdits[uid].count = ''; }
+    } else if (outcome.state === 'queued') {
+      remain.push.apply(remain, batchPending.slice(i));
+      break;
+    }
+  }
+  if (remain.length) queueBatch(remain);
+  closeModal('batch-confirm-modal');
+  renderBatchList();
+  showToast(saved + ' recorded' + (remain.length ? '. ' + remain.length + ' saved on this phone.' : '.'), saved ? 'success' : 'error');
+}
+
+function queueBatch(items) {
+  let queue = BLGCheckin.loadQueue(localStorage);
+  items.forEach(function (item) { queue = BLGCheckin.enqueueCheckin(queue, item); });
+  BLGCheckin.saveQueue(localStorage, queue);
+}
+
+async function flushQueue() {
+  const queue = BLGCheckin.loadQueue(localStorage);
+  if (!queue.length) return;
+  const remain = [];
+  for (let i = 0; i < queue.length; i++) {
+    const result = await BLGCheckin.fetchJson(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(queue[i]) }, { retries: 1, timeoutMs: 20000 });
+    const outcome = BLGCheckin.interpretCheckinResult(result);
+    if (outcome.state === 'saved') continue;
+    if (outcome.state === 'queued') { remain.push.apply(remain, queue.slice(i)); break; }
+  }
+  const before = queue.length;
+  BLGCheckin.saveQueue(localStorage, remain);
+  if (before && !remain.length) showToast('Check-ins waiting on this phone were sent.', 'success');
 }
 
 // Close modals on overlay click
 document.querySelectorAll('.modal-overlay').forEach(el => {
   el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
 });
+
+document.getElementById('batch-list').addEventListener('click', function (event) {
+  const button = event.target.closest('[data-met]');
+  if (!button) return;
+  const row = button.closest('.batch-row');
+  if (!row) return;
+  const uid = row.getAttribute('data-uid');
+  batchEdits[uid] = batchEdits[uid] || {};
+  batchEdits[uid].met = button.getAttribute('data-met');
+  renderBatchList();
+});
+document.getElementById('batch-list').addEventListener('input', function (event) {
+  if (!event.target.classList.contains('count-input')) return;
+  const row = event.target.closest('.batch-row');
+  if (!row) return;
+  const uid = row.getAttribute('data-uid');
+  batchEdits[uid] = batchEdits[uid] || {};
+  batchEdits[uid].count = event.target.value;
+});
+capMeetingDates();
+if (BLGCheckin.demoFromLocation()) document.getElementById('demo-banner').style.display = 'block';
+window.addEventListener('online', flushQueue);
+flushQueue();
 </script>
 </body>
 </html>

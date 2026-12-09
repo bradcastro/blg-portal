@@ -147,6 +147,19 @@
   .btn-outline { background:transparent; border:1.5px solid #E8E0D0; color:var(--navy); width:100%; padding:12px; border-radius:10px; font-family:'DM Sans',sans-serif; font-size:14px; font-weight:500; cursor:pointer; margin-top:8px; transition:all 0.2s; }
   .btn-outline:hover { border-color:var(--navy); }
   .section-label { font-size:11px; font-weight:600; color:var(--text-soft); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:14px; }
+  .id-chip { display:inline-block; font-weight:700; letter-spacing:0.04em; border-radius:6px; padding:2px 8px; font-size:12px; vertical-align:baseline; }
+  .id-chip.leader { background:var(--navy); color:var(--gold-light); }
+  .id-chip.group { background:#E7F6EE; color:#1A5C38; border:1px solid #2A9D5C; }
+  .verify-btn { padding:11px 16px; background:var(--navy); color:#fff; border:none; border-radius:9px; font-family:'DM Sans',sans-serif; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0; }
+  .verify-btn:disabled { opacity:0.55; cursor:not-allowed; }
+  .warn-box { background:#FFF8E8; border:1.5px solid var(--gold); border-radius:9px; padding:12px 14px; margin:12px 0; font-size:14px; color:var(--text-mid); line-height:1.5; }
+  .group-pick { width:100%; text-align:left; background:#fff; border:1.5px solid #E8E0D0; border-radius:12px; padding:12px 14px; margin-bottom:8px; cursor:pointer; font-family:'DM Sans',sans-serif; }
+  .group-pick:hover, .group-pick.selected { border-color:var(--green); background:#F0FAF4; }
+  .group-pick .pick-name { display:block; font-weight:700; color:var(--navy); margin:4px 0 2px; }
+  .group-pick .pick-meta { display:block; font-size:12px; color:var(--text-soft); }
+  .confirm-card { background:var(--cream); border:1.5px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .confirm-card h3 { font-family:'Playfair Display',serif; color:var(--navy); font-size:22px; margin:8px 0; }
+  .practice-banner { background:#FFF4D6; color:#5C4308; text-align:center; padding:8px 12px; font-size:13px; font-weight:600; }
   .toast { position:fixed; bottom:24px; right:24px; background:var(--navy); color:#fff; border-radius:12px; padding:13px 18px; font-size:14px; font-weight:500; box-shadow:var(--shadow-lg); border-left:4px solid var(--gold); transform:translateY(80px); opacity:0; transition:all 0.35s cubic-bezier(0.34,1.56,0.64,1); z-index:1000; max-width:320px; }
   .toast.show { transform:translateY(0); opacity:1; }
   .toast.error { border-left-color:var(--red); }
@@ -154,6 +167,7 @@
 </style>
 </head>
 <body>
+<div id="demo-banner" class="practice-banner" style="display:none">Practice mode. Nothing is sent to the registry.</div>
 
 <div class="hero">
   <div class="hero-inner">
@@ -211,7 +225,7 @@
               <option>United Kingdom</option><option>Nigeria</option><option>Kenya</option>
               <option>South Africa</option><option>Ghana</option><option>Uganda</option>
               <option>Tanzania</option><option>Rwanda</option><option>Ethiopia</option>
-              <option>Zimbabwe</option><option>Liberia</option><option>Philippines</option>
+              <option>Zimbabwe</option><option>Liberia</option><option>Sierra Leone</option><option>Philippines</option>
               <option>India</option><option>Brazil</option><option>Mexico</option>
               <option>Colombia</option><option>Germany</option><option>France</option>
               <option>Netherlands</option><option>South Korea</option><option>Indonesia</option>
@@ -232,7 +246,7 @@
               <span class="blg-prefix">BLG-</span>
               <input type="text" class="blg-suffix-input" id="reg-referral-suffix" placeholder="00001" maxlength="10" oninput="onBlgSuffixInput(this,'reg-referral-wrap')">
             </div>
-            <span class="field-hint">The Group ID of the leader who trained you. Leave blank if none.</span>
+            <span class="field-hint">Optional. Leave blank if you are not sure. Do not enter your own leader number.</span>
           </div>
 
           <!-- HUB PASTOR — BLG lookup with modal confirmation -->
@@ -259,12 +273,13 @@
       <div class="success-card" id="reg-success">
         <div style="font-size:44px;margin-bottom:14px">✦</div>
         <h3>Welcome to the BLG Network!</h3>
-        <p>Your registration is confirmed. This is your Group ID — write it down. You will use it every week to log your attendance.</p>
+        <p>Your registration is confirmed. Your leader number and your group number are different. Write both down. Weekly check-in starts with the leader number.</p>
         <div style="margin:20px 0">
-          <div style="font-size:11px;color:rgba(255,255,255,0.45);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px">Your Group ID</div>
-          <div class="uid-badge" id="reg-group-uid">BLG-00000</div>
+          <div style="font-size:11px;color:rgba(255,255,255,0.45);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px">Your group number</div>
+          <div class="uid-badge" id="reg-group-uid">GRP-00000</div>
+          <p style="color:rgba(255,255,255,0.55);font-size:13px;margin-top:8px">Spreadsheet ID (unchanged): <span id="reg-group-sheet">BLG-00000</span></p>
+          <p style="color:rgba(255,255,255,0.55);font-size:13px;margin-top:4px">Your leader number: <span id="reg-leader-uid">—</span></p>
         </div>
-        <p style="color:rgba(255,255,255,0.4);font-size:13px;margin-top:4px">Keep this ID safe. You will need it every time you log your weekly attendance.</p>
         <button class="submit-btn" style="margin-top:28px;background:var(--gold);color:var(--navy)" onclick="setTab('checkin')">Go to Weekly Check-In →</button>
       </div>
     </div>
@@ -274,39 +289,51 @@
       <div class="section-head">
         <div class="gold-line"></div>
         <h2>Weekly Check-In</h2>
-        <p>Enter your Group ID to log attendance, or transfer the group to a new leader.</p>
+        <p>Start with your leader number, then choose the group you lead. A leader number is not a group number.</p>
       </div>
       <div class="card">
-        <div class="week-badge">📅 Current Week: <span id="current-week-label">—</span></div>
+        <div class="week-badge">📅 This week: <span id="current-week-label">—</span></div>
+        <div id="ci-queue-note" class="warn-box" style="display:none"></div>
 
         <div id="ci-main">
-          <div class="info-box"><strong>Registered groups only.</strong> Enter your Group ID — it will be verified against the BLG registry before your check-in is accepted.</div>
-
-          <!-- GROUP ID — BLG prefix input -->
-          <div class="form-group" style="margin-bottom:16px">
-            <label>Group ID *</label>
-            <div style="display:flex;gap:10px;align-items:flex-start">
-              <div class="id-wrap">
-                <div class="blg-input-wrap" id="ci-group-wrap">
-                  <span class="blg-prefix">BLG-</span>
-                  <input type="text" class="blg-suffix-input" id="ci-group-suffix"
-                    placeholder="00001" maxlength="10"
-                    oninput="onCiGroupInput(this)"
-                    onkeydown="if(event.key==='Enter')verifyGroupNow()">
+          <div id="ci-leader-step">
+            <div class="info-box"><strong>Use your leader number.</strong> It looks like <span class="id-chip leader">BLG-00000</span>. A group number looks like <span class="id-chip group">GRP-00000</span>. The same digits can belong to two different people.</div>
+            <div class="form-group" style="margin-bottom:16px">
+              <label for="ci-leader-suffix">Your leader number *</label>
+              <div style="display:flex;gap:10px;align-items:flex-start">
+                <div class="id-wrap">
+                  <div class="blg-input-wrap" id="ci-leader-wrap">
+                    <span class="blg-prefix">BLG-</span>
+                    <input type="text" class="blg-suffix-input" id="ci-leader-suffix" placeholder="00001" maxlength="5" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')findLeaderGroups()">
+                  </div>
+                  <div class="err-box" id="ci-leader-error"></div>
                 </div>
-                <div class="verified-box" id="ci-group-verified">
-                  <span>✅</span>
-                  <div><strong id="ci-group-name">—</strong><br><span style="font-size:12px;color:var(--text-soft)" id="ci-group-meta">—</span></div>
-                </div>
-                <div class="err-box" id="ci-group-error">
-                  ❌ Group ID not found. Please check your number or <a style="color:#8B2020;cursor:pointer;text-decoration:underline" onclick="setTab('register')">register here</a>.
-                </div>
+                <button type="button" class="verify-btn" id="ci-leader-verify" onclick="findLeaderGroups()">Find my groups →</button>
               </div>
-              <button onclick="verifyGroupNow()" style="padding:11px 20px;background:var(--navy);color:#fff;border:none;border-radius:9px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:all 0.2s" onmouseover="this.style.background='var(--navy-light)'" onmouseout="this.style.background='var(--navy)'">Verify →</button>
             </div>
           </div>
 
+          <div id="ci-groups-step" style="display:none">
+            <div class="verified-box show" id="ci-leader-card">
+              <span class="id-chip leader" id="ci-leader-chip">BLG-</span>
+              <div><strong id="ci-leader-name">—</strong><br><span style="font-size:12px;color:#1A5C38" id="ci-leader-place">—</span></div>
+            </div>
+            <div class="warn-box" id="ci-collision" style="display:none"></div>
+            <label for="ci-group-filter">Choose your group</label>
+            <input type="search" id="ci-group-filter" placeholder="Find a group by name or number" style="margin:8px 0 12px" oninput="renderGroupChoices()">
+            <div id="ci-group-list"></div>
+            <p id="ci-group-empty" class="field-hint" style="display:none">No groups are linked to this leader number yet. Ask your hub leader to check the registry.</p>
+            <p style="font-size:13px;margin-top:14px"><a href="hub-portal.html" style="color:var(--gold)">Reporting for many groups? Open the Hub Portal.</a><br><a href="#" onclick="resetCheckin();return false;" style="color:var(--text-soft)">Use a different leader number</a></p>
+          </div>
+
+          <div id="ci-confirm-step" style="display:none">
+            <div class="confirm-card" id="ci-confirm-card"></div>
+            <button type="button" class="submit-btn gold" id="ci-confirm-yes" onclick="confirmSelectedGroup()">Yes, this is my group</button>
+            <button type="button" class="btn-outline" id="ci-confirm-no" onclick="backToGroups()">Choose a different group</button>
+          </div>
+
           <div id="ci-attendance" style="display:none">
+            <div class="confirm-card" id="ci-selected-summary"></div>
             <div class="form-group full" style="margin-bottom:16px">
               <label>Did the group meet this week? *</label>
               <div class="yn-toggle" id="ci-met-toggle">
@@ -316,8 +343,9 @@
             </div>
 
             <div class="form-group" style="margin-bottom:20px">
-              <label>Date *</label>
-              <input type="date" id="ci-date">
+              <label for="ci-date">Date the group met *</label>
+              <input type="date" id="ci-date" data-cap-today onchange="rememberDraft()">
+              <span class="field-hint">This cannot be after today. A second meeting on another day is kept. It does not replace the first.</span>
             </div>
 
             <div id="ci-met-fields" class="met-fields-wrap">
@@ -384,7 +412,7 @@
             </div>
 
             <button class="submit-btn gold" id="ci-btn" onclick="submitCheckin()" style="margin-top:12px">Submit Weekly Check-In →</button>
-            <p style="font-size:13px;color:var(--text-soft);margin-top:12px;text-align:center">Not your group? <a style="color:var(--gold);cursor:pointer;text-decoration:underline" onclick="resetCheckin()">Use a different Group ID</a></p>
+            <p style="font-size:13px;color:var(--text-soft);margin-top:12px;text-align:center">Not your group? <a style="color:var(--gold);cursor:pointer;text-decoration:underline" onclick="backToGroups()">Choose a different group</a></p>
 
             <!-- TRANSFER -->
             <div class="transfer-section">
@@ -409,7 +437,7 @@
                       <option>United Kingdom</option><option>Nigeria</option><option>Kenya</option>
                       <option>South Africa</option><option>Ghana</option><option>Uganda</option>
                       <option>Tanzania</option><option>Rwanda</option><option>Ethiopia</option>
-                      <option>Zimbabwe</option><option>Liberia</option><option>Philippines</option>
+                      <option>Zimbabwe</option><option>Liberia</option><option>Sierra Leone</option><option>Philippines</option>
                       <option>India</option><option>Brazil</option><option>Mexico</option>
                       <option>Colombia</option><option>Germany</option><option>France</option>
                       <option>Netherlands</option><option>South Korea</option><option>Indonesia</option>
@@ -442,12 +470,21 @@
           <h3>Check-In Recorded!</h3>
           <p id="ci-success-msg">Your attendance has been logged in the BLG registry.</p>
           <div class="confirm-grid">
-            <div class="confirm-cell"><div class="confirm-label">Group ID</div><div class="confirm-value" id="ci-conf-uid">—</div></div>
+            <div class="confirm-cell"><div class="confirm-label">Group</div><div class="confirm-value" id="ci-conf-name">—</div></div>
+            <div class="confirm-cell"><div class="confirm-label">Group number</div><div class="confirm-value" id="ci-conf-uid">—</div></div>
+            <div class="confirm-cell"><div class="confirm-label">Leader</div><div class="confirm-value" id="ci-conf-leader">—</div></div>
             <div class="confirm-cell"><div class="confirm-label">Attendees</div><div class="confirm-value" id="ci-conf-count">—</div></div>
             <div class="confirm-cell"><div class="confirm-label">Date</div><div class="confirm-value" id="ci-conf-date">—</div></div>
             <div class="confirm-cell"><div class="confirm-label">Week</div><div class="confirm-value" id="ci-conf-week">—</div></div>
           </div>
           <button class="btn-outline" onclick="resetCheckin()">Log Another Group</button>
+        </div>
+
+        <div class="checkin-success" id="ci-queued">
+          <div style="font-size:48px">📱</div>
+          <h3>Saved on this phone</h3>
+          <p id="ci-queued-msg">This check-in is not confirmed yet. It will send when the phone is online. Do not enter this meeting again.</p>
+          <button class="btn-outline" onclick="resetCheckin()">Back</button>
         </div>
 
         <div class="checkin-success" id="tr-success">
@@ -484,6 +521,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="blg-checkin.js"></script>
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbxmSUtTk50by7M-Y3-RuTrRlnUjw42UwsFDm2PavJmmsp9cbDoh2_qdVLL7IvpFjisB9A/exec';
 
@@ -504,7 +542,8 @@ const STATE_DATA = {
   'Ethiopia':{ label:'Region *', options:['Addis Ababa','Afar','Amhara','Benishangul-Gumuz','Dire Dawa','Gambela','Harari','Oromia','Sidama','Somali','South West Ethiopia','Southern Nations','Tigray'] },
   'Uganda':{ label:'Region *', options:['Central','Eastern','Northern','Western'] },
   'Tanzania':{ label:'Region *', options:['Arusha','Dar es Salaam','Dodoma','Geita','Iringa','Kagera','Katavi','Kigoma','Kilimanjaro','Lindi','Manyara','Mara','Mbeya','Morogoro','Mtwara','Mwanza','Njombe','Pemba North','Pemba South','Pwani','Rukwa','Ruvuma','Shinyanga','Simiyu','Singida','Songwe','Tabora','Tanga','Zanzibar'] },
-  'Colombia':{ label:'Department *', options:['Amazonas','Antioquia','Arauca','Atlántico','Bolívar','Boyacá','Caldas','Caquetá','Casanare','Cauca','Cesar','Chocó','Córdoba','Cundinamarca','Guainía','Guaviare','Huila','La Guajira','Magdalena','Meta','Nariño','Norte de Santander','Putumayo','Quindío','Risaralda','San Andrés','Santander','Sucre','Tolima','Valle del Cauca','Vaupés','Vichada','Bogotá D.C.'] }
+  'Colombia':{ label:'Department *', options:['Amazonas','Antioquia','Arauca','Atlántico','Bolívar','Boyacá','Caldas','Caquetá','Casanare','Cauca','Cesar','Chocó','Córdoba','Cundinamarca','Guainía','Guaviare','Huila','La Guajira','Magdalena','Meta','Nariño','Norte de Santander','Putumayo','Quindío','Risaralda','San Andrés','Santander','Sucre','Tolima','Valle del Cauca','Vaupés','Vichada','Bogotá D.C.'] },
+  'Sierra Leone':{ label:'District *', options:['Bo','Bombali','Bonthe','Falaba','Kailahun','Kambia','Karene','Kenema','Koinadugu','Kono','Moyamba','Port Loko','Pujehun','Tonkolili','Western Area Rural','Western Area Urban'] }
 };
 
 function onCountryChange(prefix) {
@@ -539,50 +578,18 @@ function getBlgValue(suffixId) {
   return 'BLG-' + v.padStart(5,'0');
 }
 
-// Check-in specific — also fires lookup
-let ciTimer = null; let verifiedGroup = null; let ciMet = null;
+const lookupGuard = BLGCheckin.createLookupGuard();
+let verifiedLeader = null;
+let leaderGroups = [];
+let selectedGroup = null;
+let ciMet = null;
+let pendingRequestId = '';
+let flushingQueue = false;
 
-function onCiGroupInput(input) {
-  input.value = input.value.replace(/[^0-9]/g,'');
-  clearTimeout(ciTimer);
-  const wrap = document.getElementById('ci-group-wrap');
-  wrap.classList.remove('field-ok','field-error');
-  document.getElementById('ci-group-verified').classList.remove('show');
-  document.getElementById('ci-group-error').classList.remove('show');
-  document.getElementById('ci-attendance').style.display='none';
-  verifiedGroup = null;
-  const val = getBlgValue('ci-group-suffix');
-  if (!val || input.value.length < 1) return;
-  ciTimer = setTimeout(()=>lookupGroup(val), 600);
-}
-
-function verifyGroupNow() {
-  const val = getBlgValue('ci-group-suffix');
-  if (!val) { showToast('Please enter your Group ID number.','error'); return; }
-  lookupGroup(val);
-}
-
-async function lookupGroup(val) {
-  const wrap = document.getElementById('ci-group-wrap');
-  try {
-    const r = await apiGet({type:'lookupGroup', uid:val});
-    if (r.success && r.found) {
-      verifiedGroup = r;
-      wrap.classList.add('field-ok');
-      document.getElementById('ci-group-name').textContent = r.groupName;
-      document.getElementById('ci-group-meta').textContent = `${r.country}${r.city?', '+r.city:''} · Leader: ${r.leaderFirst} ${r.leaderLast}`;
-      document.getElementById('ci-group-verified').classList.add('show');
-      document.getElementById('ci-group-error').classList.remove('show');
-      document.getElementById('ci-attendance').style.display='block';
-      if(!document.getElementById('ci-date').value) document.getElementById('ci-date').value=todayStr();
-    } else {
-      verifiedGroup = null;
-      wrap.classList.add('field-error');
-      document.getElementById('ci-group-verified').classList.remove('show');
-      document.getElementById('ci-group-error').classList.add('show');
-      document.getElementById('ci-attendance').style.display='none';
-    }
-  } catch(e) { showToast('Could not reach registry.','error'); }
+function escHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+  });
 }
 
 // ── SESSION ──
@@ -590,15 +597,34 @@ function getSession(){ try{return JSON.parse(localStorage.getItem('blg_s'))||{};
 function setSession(d){ try{localStorage.setItem('blg_s',JSON.stringify(d));}catch(e){} }
 
 // ── API ──
-async function apiPost(p){ const r=await fetch(API,{method:'POST',body:JSON.stringify(p),headers:{'Content-Type':'text/plain'}}); return r.json(); }
-async function apiGet(p){ const r=await fetch(`${API}?${new URLSearchParams(p)}`); return r.json(); }
+async function apiSend(method, url, body) {
+  const options = { method: method, cache: 'no-store' };
+  if (body) {
+    options.headers = { 'Content-Type': 'text/plain' };
+    options.body = JSON.stringify(body);
+  }
+  const result = await BLGCheckin.fetchJson(url, options, { retries: method === 'POST' ? 2 : 1, timeoutMs: 20000 });
+  if (result.kind !== 'ok') {
+    const error = new Error(result.message);
+    error.kind = result.kind;
+    throw error;
+  }
+  return result.body;
+}
+async function apiPost(p){ return apiSend('POST', API, p); }
+async function apiGet(p){ return apiSend('GET', API + '?' + new URLSearchParams(p)); }
 
 // ── HELPERS ──
 function isValidPhone(v){ return String(v||'').replace(/\D/g,'').length>=7; }
-function getWeekKey(ds){ const p=ds.split('-'); const d=new Date(+p[0],+p[1]-1,+p[2]); const day=d.getDay(); const mon=new Date(d); mon.setDate(d.getDate()-((day+6)%7)); const j=new Date(mon.getFullYear(),0,1); return `${mon.getFullYear()}-W${String(Math.ceil(((mon-j)/86400000+j.getDay()+1)/7)).padStart(2,'0')}`; }
-function todayStr(){ const t=new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; }
-function getWeekRange(){ const t=new Date(); const d=t.getDay(); const mon=new Date(t); mon.setDate(t.getDate()-((d+6)%7)); const sun=new Date(mon); sun.setDate(mon.getDate()+6); const f=x=>x.toLocaleDateString('en-US',{month:'short',day:'numeric'}); return `${f(mon)} – ${f(sun)}, ${sun.getFullYear()}`; }
-function fmtDate(s){ const p=s.split('-'); return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function todayStr(){ return BLGCheckin.localToday(); }
+function fmtDate(s){ const p=String(s||'').split('-'); if(p.length<3) return s||''; return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function capMeetingDates(){
+  const today = BLGCheckin.localToday();
+  document.querySelectorAll('[data-cap-today]').forEach(function (input) {
+    input.max = today;
+    if (input.value && input.value > today) input.value = today;
+  });
+}
 
 // ── TABS ──
 function setTab(t){
@@ -607,14 +633,9 @@ function setTab(t){
     document.getElementById('panel-'+x).classList.toggle('active',x===t);
   });
   if(t==='checkin'){
-    document.getElementById('current-week-label').textContent=getWeekRange();
+    document.getElementById('current-week-label').textContent=BLGCheckin.weekRangeLabel(BLGCheckin.localToday());
+    capMeetingDates();
     if(!document.getElementById('ci-date').value) document.getElementById('ci-date').value=todayStr();
-    const s=getSession();
-    if(s.lastGroupUid){
-      const suffix=s.lastGroupUid.replace('BLG-','');
-      document.getElementById('ci-group-suffix').value=suffix;
-      onCiGroupInput(document.getElementById('ci-group-suffix'));
-    }
   }
 }
 
@@ -631,29 +652,38 @@ function onHubPastorInput(input){
   document.getElementById('hp-verified').classList.remove('show');
   document.getElementById('hp-error').classList.remove('show');
   hpPending=null; verifiedHubPastor=null;
-  if(input.value.length<5) return;
+  if(input.value.length<5){ lookupGuard.start('hp'); return; }
   const uid='BLG-'+input.value.padStart(5,'0');
-  hpTimer=setTimeout(()=>lookupHubPastor(uid),500);
+  const token=lookupGuard.start('hp');
+  hpTimer=setTimeout(()=>lookupHubPastor(uid, token),500);
 }
-async function lookupHubPastor(uid){
+async function lookupHubPastor(uid, token){
   const icon=document.getElementById('hp-icon');
   icon.innerHTML='<span class="spinner dark" style="width:12px;height:12px"></span>';
   try{
     const r=await apiGet({type:'lookupLeader',uid});
+    if(token && !lookupGuard.isCurrent('hp', token)) return;
     if(r.success&&r.found){
       hpPending={uid,first:r.first,last:r.last};
       document.getElementById('hp-modal-name').textContent=r.first+' '+r.last;
       document.getElementById('hp-modal-uid').textContent=uid;
       document.getElementById('hp-modal-overlay').classList.add('show');
       icon.textContent='';
-    } else {
+    } else if(r && r.found===false) {
       hpPending=null; verifiedHubPastor=null;
       document.getElementById('hp-wrap').classList.add('field-error');
       icon.textContent='❌';
       document.getElementById('hp-verified').classList.remove('show');
       document.getElementById('hp-error').classList.add('show');
+    } else {
+      icon.textContent='⚠️';
+      showToast('The registry had a problem. The number may be correct. Wait and try again.','error');
     }
-  }catch(e){ icon.textContent='⚠️'; showToast('Could not reach registry.','error'); }
+  }catch(e){
+    if(token && !lookupGuard.isCurrent('hp', token)) return;
+    icon.textContent='⚠️';
+    showToast(e.kind==='offline' ? 'No connection. Try again when you have a signal.' : (e.message || 'The registry had a problem. The number may be correct. Wait and try again.'),'error');
+  }
 }
 function confirmHubPastor(){
   if(!hpPending) return;
@@ -703,15 +733,19 @@ async function submitRegistration(){
   try{
     const r=await apiPost({ type:'registration', first, last, email, phone, country, state, city, referral, hubPastor, hubPastorName });
     if(r.success){
-      const s=getSession(); s.lastGroupUid=r.groupUid; setSession(s);
+      const s=getSession(); s.lastLeaderUid=BLGCheckin.leaderLabel(r.leaderUid||r.uid||''); s.lastGroupUid=r.groupUid; setSession(s);
       document.getElementById('reg-form-card').style.display='none';
       document.getElementById('reg-success').style.display='block';
-      document.getElementById('reg-group-uid').textContent=r.groupUid;
+      const sheetId=BLGCheckin.canonicalUid(r.groupUid||'');
+      document.getElementById('reg-group-uid').textContent=BLGCheckin.groupLabel(sheetId);
+      document.getElementById('reg-group-sheet').textContent=sheetId;
+      const leaderId=BLGCheckin.leaderLabel(r.leaderUid||r.leaderUID||'');
+      document.getElementById('reg-leader-uid').textContent=leaderId && leaderId!==sheetId ? leaderId : 'Use the leader number you were given. It is not the group number.';
     } else if(r.error==='EMAIL_EXISTS'){
       showToast('This email is already registered.','error');
       btn.disabled=false; btn.innerHTML='Register as a BLG Leader →';
     } else { throw new Error(r.error||'Registration failed'); }
-  }catch(err){ showToast('Connection error. Please try again.','error'); btn.disabled=false; btn.innerHTML='Register as a BLG Leader →'; }
+  }catch(err){ showToast(err.message || 'No connection. Please try again.','error'); btn.disabled=false; btn.innerHTML='Register as a BLG Leader →'; }
 }
 
 // ── CHECK-IN TOGGLES ──
@@ -719,6 +753,7 @@ function setMet(val){
   ciMet=val;
   document.getElementById('ci-met-toggle').querySelectorAll('.yn-btn').forEach(b=>b.classList.toggle('selected',b.dataset.val===val));
   document.getElementById('ci-met-fields').classList.toggle('show',val==='YES');
+  rememberDraft();
 }
 function setYesNo(cid,val,cb){
   const c=document.getElementById(cid); c.dataset.value=val;
@@ -730,18 +765,219 @@ function onDecisionChange(v){ document.getElementById('ci-decision-notes-wrap').
 function onTestimonyChange(v){ document.getElementById('ci-testimony-notes-wrap').classList.toggle('show',v==='YES'); }
 function onMultiplyChange(v){ document.getElementById('ci-newleader-wrap').classList.toggle('show',v==='YES'); }
 
+function showLeaderError(kind, message) {
+  const box = document.getElementById('ci-leader-error');
+  const wrap = document.getElementById('ci-leader-wrap');
+  wrap.classList.remove('field-ok', 'field-error');
+  if (!message) { box.classList.remove('show'); box.textContent = ''; return; }
+  if (kind === 'not-found') wrap.classList.add('field-error');
+  box.textContent = message;
+  box.classList.add('show');
+}
+
+function rememberDraft() {
+  if (!verifiedLeader && !selectedGroup) return;
+  const yn = function (id) {
+    const node = document.getElementById(id);
+    return node && node.dataset.value ? node.dataset.value : '';
+  };
+  BLGCheckin.saveDraft(localStorage, {
+    leaderUid: verifiedLeader ? verifiedLeader.uid : '',
+    leaderFirst: verifiedLeader ? verifiedLeader.first : '',
+    leaderLast: verifiedLeader ? verifiedLeader.last : '',
+    leaderCity: verifiedLeader ? verifiedLeader.city : '',
+    leaderCountry: verifiedLeader ? verifiedLeader.country : '',
+    groupUid: selectedGroup ? selectedGroup.uid : '',
+    groupName: selectedGroup ? selectedGroup.name : '',
+    groupLeaderUid: selectedGroup ? selectedGroup.leaderUid : '',
+    groupLeaderName: selectedGroup ? selectedGroup.leaderName : '',
+    groupCity: selectedGroup ? selectedGroup.city : '',
+    groupCountry: selectedGroup ? selectedGroup.country : '',
+    met: ciMet || '',
+    count: document.getElementById('ci-count').value,
+    date: document.getElementById('ci-date').value,
+    newPeople: yn('ci-new-toggle'),
+    newPeopleCount: document.getElementById('ci-new-count').value,
+    decision: yn('ci-decision-toggle'),
+    decisionNotes: document.getElementById('ci-decision-notes').value,
+    testimony: yn('ci-testimony-toggle'),
+    testimonyNotes: document.getElementById('ci-testimony-notes').value,
+    multiplied: yn('ci-multiply-toggle'),
+    newLeaderName: document.getElementById('ci-new-leader-name').value,
+    clientRequestId: pendingRequestId
+  });
+}
+
+function updateQueueNote() {
+  const note = document.getElementById('ci-queue-note');
+  const waiting = BLGCheckin.loadQueue(localStorage).length;
+  if (!waiting) { note.style.display = 'none'; return; }
+  note.style.display = 'block';
+  note.textContent = waiting + (waiting === 1 ? ' check-in is' : ' check-ins are') + ' saved on this phone. They will send when you have a connection. Do not enter them again.';
+}
+
+async function findLeaderGroups() {
+  const digits = document.getElementById('ci-leader-suffix').value.replace(/\D/g, '').slice(0, 5);
+  document.getElementById('ci-leader-suffix').value = digits;
+  if (digits.length < 5) {
+    showLeaderError('not-found', 'Enter all 5 digits of your leader number.');
+    return;
+  }
+  const uid = 'BLG-' + digits;
+  const token = lookupGuard.start('leader');
+  const btn = document.getElementById('ci-leader-verify');
+  btn.disabled = true;
+  btn.textContent = 'Looking…';
+  showLeaderError('', '');
+  const query = function (type) {
+    return BLGCheckin.fetchJson(API + '?' + new URLSearchParams({ type: type, uid: uid }), { method: 'GET' }, { retries: 1, timeoutMs: 20000 });
+  };
+  const leaderRes = await query('lookupLeader');
+  if (!lookupGuard.isCurrent('leader', token)) return;
+  if (leaderRes.kind !== 'ok') {
+    showLeaderError(leaderRes.kind, leaderRes.message);
+    btn.disabled = false; btn.textContent = 'Find my groups →';
+    return;
+  }
+  const looked = BLGCheckin.lookupMessage(leaderRes.body, 'Leader ' + BLGCheckin.leaderLabel(uid));
+  if (looked.kind !== 'found') {
+    showLeaderError(looked.kind, looked.message);
+    btn.disabled = false; btn.textContent = 'Find my groups →';
+    return;
+  }
+  verifiedLeader = BLGCheckin.publicLeader(Object.assign({ uid: uid }, leaderRes.body));
+  const groupRes = await query('lookupGroup');
+  const listRes = await query('getLeaderGroups');
+  if (!lookupGuard.isCurrent('leader', token)) return;
+  let listed = { ok: false, groups: [] };
+  if (listRes.kind === 'ok' && listRes.body && listRes.body.success && Array.isArray(listRes.body.groups)) {
+    listed = BLGCheckin.groupsForCheckin(listRes.body, verifiedLeader);
+  }
+  if (!listed.ok) {
+    const hier = await query('getHierarchy');
+    if (!lookupGuard.isCurrent('leader', token)) return;
+    if (hier.kind !== 'ok') {
+      showLeaderError(hier.kind, hier.message);
+      btn.disabled = false; btn.textContent = 'Find my groups →';
+      return;
+    }
+    listed = BLGCheckin.groupsForCheckin(hier.body, verifiedLeader);
+  }
+  if (!listed.ok) {
+    showLeaderError('server', listed.message);
+    btn.disabled = false; btn.textContent = 'Find my groups →';
+    return;
+  }
+  leaderGroups = listed.groups;
+  const collision = groupRes.kind === 'ok' ? BLGCheckin.collisionWarning(uid, groupRes.body) : null;
+  document.getElementById('ci-leader-chip').textContent = BLGCheckin.leaderLabel(verifiedLeader.uid);
+  document.getElementById('ci-leader-name').textContent = (verifiedLeader.first + ' ' + verifiedLeader.last).trim();
+  document.getElementById('ci-leader-place').textContent = [verifiedLeader.city, verifiedLeader.country].filter(Boolean).join(', ');
+  const box = document.getElementById('ci-collision');
+  if (!collision) {
+    box.style.display = 'none';
+  } else {
+    const inList = BLGCheckin.groupIsSelectable(leaderGroups, collision.groupUid);
+    const who = collision.leaderName ? collision.leaderName + ' (' + BLGCheckin.leaderLabel(collision.leaderUid) + ')' : BLGCheckin.leaderLabel(collision.leaderUid);
+    const groupBit = (collision.groupName ? collision.groupName + ', ' : '') + BLGCheckin.groupLabel(collision.groupUid);
+    box.style.display = 'block';
+    box.textContent = inList
+      ? 'Your leader number is also group ' + groupBit + ', led by ' + who + '. Choose that group only if it is the one you mean.'
+      : 'Your leader number is also group ' + groupBit + ', led by ' + who + '. That group is not yours, so this check-in will not be sent there.';
+  }
+  document.getElementById('ci-leader-step').style.display = 'none';
+  document.getElementById('ci-groups-step').style.display = 'block';
+  document.getElementById('ci-confirm-step').style.display = 'none';
+  document.getElementById('ci-attendance').style.display = 'none';
+  renderGroupChoices();
+  btn.disabled = false;
+  btn.textContent = 'Find my groups →';
+  rememberDraft();
+}
+
+function renderGroupChoices() {
+  const filter = (document.getElementById('ci-group-filter').value || '').trim().toLowerCase();
+  const visible = leaderGroups.filter(function (group) {
+    if (!filter) return true;
+    return (group.name + ' ' + group.city + ' ' + BLGCheckin.groupLabel(group.uid) + ' ' + group.leaderName).toLowerCase().indexOf(filter) !== -1;
+  });
+  document.getElementById('ci-group-empty').style.display = leaderGroups.length ? 'none' : 'block';
+  const list = document.getElementById('ci-group-list');
+  list.innerHTML = visible.map(function (group) {
+    return '<button type="button" class="group-pick" data-uid="' + escHtml(group.uid) + '">' +
+      '<span class="id-chip group">' + escHtml(BLGCheckin.groupLabel(group.uid)) + '</span>' +
+      '<span class="pick-name">' + escHtml(group.name || 'Untitled group') + '</span>' +
+      '<span class="pick-meta">Leader ' + escHtml(group.leaderName || 'Unknown') + ' · ' + escHtml(BLGCheckin.leaderLabel(group.leaderUid)) +
+      (group.city ? ' · ' + escHtml(group.city) : '') + '</span></button>';
+  }).join('');
+  list.querySelectorAll('.group-pick').forEach(function (button) {
+    button.addEventListener('click', function () { chooseGroup(button.getAttribute('data-uid')); });
+  });
+}
+
+function groupSummaryHtml() {
+  return '<div class="field-hint">You are reporting for this group.</div>' +
+    '<h3>' + escHtml(selectedGroup.name || 'Untitled group') + '</h3>' +
+    '<div><span class="id-chip group">' + escHtml(BLGCheckin.groupLabel(selectedGroup.uid)) + '</span></div>' +
+    '<p style="margin-top:8px">Leader: <strong>' + escHtml(selectedGroup.leaderName || 'Unknown') + '</strong> <span class="id-chip leader">' + escHtml(BLGCheckin.leaderLabel(selectedGroup.leaderUid)) + '</span></p>' +
+    '<p class="field-hint">' + escHtml([selectedGroup.city, selectedGroup.country].filter(Boolean).join(', ')) + '</p>' +
+    '<p class="field-hint">Spreadsheet ID (unchanged): ' + escHtml(selectedGroup.uid) + '</p>';
+}
+
+function chooseGroup(uid) {
+  selectedGroup = null;
+  for (let i = 0; i < leaderGroups.length; i++) if (leaderGroups[i].uid === uid) selectedGroup = leaderGroups[i];
+  if (!selectedGroup || !BLGCheckin.groupIsSelectable(leaderGroups, uid)) {
+    showToast('Choose a group from your own list.', 'error');
+    return;
+  }
+  pendingRequestId = '';
+  document.getElementById('ci-confirm-card').innerHTML = groupSummaryHtml();
+  document.getElementById('ci-groups-step').style.display = 'none';
+  document.getElementById('ci-confirm-step').style.display = 'block';
+  rememberDraft();
+}
+
+function confirmSelectedGroup() {
+  if (!selectedGroup) return;
+  document.getElementById('ci-confirm-step').style.display = 'none';
+  document.getElementById('ci-attendance').style.display = 'block';
+  document.getElementById('ci-selected-summary').innerHTML = groupSummaryHtml();
+  if (!document.getElementById('ci-date').value) document.getElementById('ci-date').value = todayStr();
+  capMeetingDates();
+  rememberDraft();
+}
+
+function backToGroups() {
+  document.getElementById('ci-main').style.display = 'block';
+  document.getElementById('ci-success').style.display = 'none';
+  document.getElementById('ci-queued').style.display = 'none';
+  document.getElementById('tr-success').style.display = 'none';
+  document.getElementById('ci-confirm-step').style.display = 'none';
+  document.getElementById('ci-attendance').style.display = 'none';
+  document.getElementById('ci-groups-step').style.display = leaderGroups.length || verifiedLeader ? 'block' : 'none';
+  document.getElementById('ci-leader-step').style.display = verifiedLeader ? 'none' : 'block';
+}
+
 function resetCheckin(){
   document.getElementById('ci-main').style.display='block';
   document.getElementById('ci-success').style.display='none';
+  document.getElementById('ci-queued').style.display='none';
   document.getElementById('tr-success').style.display='none';
-  document.getElementById('ci-group-suffix').value='';
-  document.getElementById('ci-group-wrap').classList.remove('field-ok','field-error');
-  document.getElementById('ci-group-verified').classList.remove('show');
-  document.getElementById('ci-group-error').classList.remove('show');
+  document.getElementById('ci-leader-step').style.display='block';
+  document.getElementById('ci-groups-step').style.display='none';
+  document.getElementById('ci-confirm-step').style.display='none';
   document.getElementById('ci-attendance').style.display='none';
+  document.getElementById('ci-leader-suffix').value='';
+  showLeaderError('', '');
   document.getElementById('transfer-form').classList.remove('show');
   document.getElementById('ci-count').value='';
+  document.getElementById('ci-group-filter').value='';
   ciMet=null;
+  pendingRequestId='';
+  verifiedLeader=null;
+  leaderGroups=[];
+  selectedGroup=null;
   document.getElementById('ci-met-toggle').querySelectorAll('.yn-btn').forEach(b=>b.classList.remove('selected'));
   document.getElementById('ci-met-fields').classList.remove('show');
   ['ci-new-toggle','ci-decision-toggle','ci-testimony-toggle','ci-multiply-toggle'].forEach(id=>{
@@ -750,61 +986,151 @@ function resetCheckin(){
   });
   ['ci-new-count-wrap','ci-decision-notes-wrap','ci-testimony-notes-wrap','ci-newleader-wrap'].forEach(id=>document.getElementById(id).classList.remove('show'));
   ['ci-new-count','ci-decision-notes','ci-testimony-notes','ci-new-leader-name'].forEach(id=>{ document.getElementById(id).value=''; });
-  verifiedGroup=null;
+  BLGCheckin.clearDraft(localStorage);
+  capMeetingDates();
+  document.getElementById('ci-date').value=todayStr();
+}
+
+function readAnswers() {
+  if (!ciMet) return { error: 'Please tell us whether the group met.' };
+  const date = document.getElementById('ci-date').value;
+  const dateError = BLGCheckin.validateMeetingDate(date, BLGCheckin.localToday());
+  if (dateError) return { error: dateError };
+  let count = 0;
+  let newPeopleYN = 'NO', newPeopleCount = 0, decisionYN = 'NO', decisionNotes = '';
+  let testimonyYN = 'NO', testimonyNotes = '', multiplyYN = 'NO', newLeaderName = '';
+  if (ciMet === 'YES') {
+    count = parseInt(document.getElementById('ci-count').value, 10);
+    if (!count || count < 1) return { error: 'Please enter the number of attendees.' };
+    const newC = document.getElementById('ci-new-toggle').dataset.value;
+    if (!newC) return { error: 'Please answer: were there any new people?' };
+    newPeopleYN = newC;
+    if (newC === 'YES') newPeopleCount = parseInt(document.getElementById('ci-new-count').value, 10) || 0;
+    const decC = document.getElementById('ci-decision-toggle').dataset.value;
+    if (!decC) return { error: 'Please answer the decision-for-Christ question.' };
+    decisionYN = decC;
+    decisionNotes = document.getElementById('ci-decision-notes').value.trim();
+    const testC = document.getElementById('ci-testimony-toggle').dataset.value;
+    if (!testC) return { error: 'Please answer the testimony question.' };
+    testimonyYN = testC;
+    testimonyNotes = document.getElementById('ci-testimony-notes').value.trim();
+    const mulC = document.getElementById('ci-multiply-toggle').dataset.value;
+    if (!mulC) return { error: 'Please answer the multiplication question.' };
+    multiplyYN = mulC;
+    if (mulC === 'YES') newLeaderName = document.getElementById('ci-new-leader-name').value.trim();
+  }
+  return { date: date, count: count, newPeopleYN: newPeopleYN, newPeopleCount: newPeopleCount, decisionYN: decisionYN, decisionNotes: decisionNotes, testimonyYN: testimonyYN, testimonyNotes: testimonyNotes, multiplyYN: multiplyYN, newLeaderName: newLeaderName };
+}
+
+function showRecorded(payload, count) {
+  document.getElementById('ci-conf-name').textContent = selectedGroup.name || 'Group';
+  document.getElementById('ci-conf-uid').textContent = BLGCheckin.groupLabel(selectedGroup.uid);
+  document.getElementById('ci-conf-leader').textContent = (selectedGroup.leaderName || 'Leader') + ' · ' + BLGCheckin.leaderLabel(selectedGroup.leaderUid);
+  document.getElementById('ci-conf-count').textContent = payload.met === 'YES' ? (count + ' people') : 'No meeting';
+  document.getElementById('ci-conf-date').textContent = fmtDate(payload.meetingDate);
+  document.getElementById('ci-conf-week').textContent = payload.week;
+  document.getElementById('ci-success-msg').textContent = 'Recorded for ' + (selectedGroup.name || 'your group') + '.';
+  document.getElementById('ci-main').style.display = 'none';
+  document.getElementById('ci-queued').style.display = 'none';
+  document.getElementById('ci-success').style.display = 'block';
 }
 
 async function submitCheckin(){
-  if(!verifiedGroup){showToast('Please verify your Group ID first.','error');return;}
-  if(!ciMet){showToast('Please tell us whether the group met this week.','error');return;}
-  const date=document.getElementById('ci-date').value;
-  if(!date){showToast('Please select a date.','error');return;}
-
-  let count=0,newPeopleYN='NO',newPeopleCount=0,decisionYN='NO',decisionNotes='',
-      testimonyYN='NO',testimonyNotes='',multiplyYN='NO',newLeaderName='';
-
-  if(ciMet==='YES'){
-    count=parseInt(document.getElementById('ci-count').value,10);
-    if(!count||count<1){showToast('Please enter attendee count.','error');return;}
-    const newC=document.getElementById('ci-new-toggle').dataset.value;
-    if(!newC){showToast('Please answer: were there any new people?','error');return;}
-    newPeopleYN=newC; if(newC==='YES') newPeopleCount=parseInt(document.getElementById('ci-new-count').value,10)||0;
-    const decC=document.getElementById('ci-decision-toggle').dataset.value;
-    if(!decC){showToast('Please answer the decision-for-Christ question.','error');return;}
-    decisionYN=decC; decisionNotes=document.getElementById('ci-decision-notes').value.trim();
-    const testC=document.getElementById('ci-testimony-toggle').dataset.value;
-    if(!testC){showToast('Please answer the testimony question.','error');return;}
-    testimonyYN=testC; testimonyNotes=document.getElementById('ci-testimony-notes').value.trim();
-    const mulC=document.getElementById('ci-multiply-toggle').dataset.value;
-    if(!mulC){showToast('Please answer the multiplication question.','error');return;}
-    multiplyYN=mulC; if(mulC==='YES') newLeaderName=document.getElementById('ci-new-leader-name').value.trim();
+  const allowed = leaderGroups.length ? leaderGroups : (selectedGroup ? [selectedGroup] : []);
+  if (!selectedGroup || !BLGCheckin.groupIsSelectable(allowed, selectedGroup.uid)) {
+    showToast('Choose a group from your own list first.', 'error');
+    return;
   }
+  const answers = readAnswers();
+  if (answers.error) { showToast(answers.error, 'error'); return; }
+  if (!pendingRequestId) pendingRequestId = BLGCheckin.createRequestId();
+  const payload = BLGCheckin.buildCheckinPayload({
+    groupUid: selectedGroup.uid,
+    leaderUid: verifiedLeader ? verifiedLeader.uid : selectedGroup.leaderUid,
+    met: ciMet,
+    count: answers.count,
+    meetingDate: answers.date,
+    clientRequestId: pendingRequestId,
+    newPeople: answers.newPeopleYN,
+    newPeopleCount: answers.newPeopleCount,
+    decision: answers.decisionYN,
+    decisionNotes: answers.decisionNotes,
+    testimony: answers.testimonyYN,
+    testimonyNotes: answers.testimonyNotes,
+    multiplied: answers.multiplyYN,
+    newLeaderName: answers.newLeaderName
+  });
+  payload.week = BLGCheckin.isoWeekKey(payload.meetingDate);
+  const btn = document.getElementById('ci-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Submitting...';
+  const result = await BLGCheckin.fetchJson(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) }, { retries: 2, timeoutMs: 20000 });
+  const outcome = BLGCheckin.interpretCheckinResult(result);
+  if (outcome.state === 'saved') {
+    const session = getSession();
+    session.lastLeaderUid = verifiedLeader ? verifiedLeader.uid : '';
+    session.lastGroupUid = selectedGroup.uid;
+    setSession(session);
+    BLGCheckin.clearDraft(localStorage);
+    pendingRequestId = '';
+    showRecorded(payload, answers.count);
+    showToast('Check-in recorded.', 'success');
+  } else if (outcome.state === 'queued') {
+    BLGCheckin.saveQueue(localStorage, BLGCheckin.enqueueCheckin(BLGCheckin.loadQueue(localStorage), payload));
+    BLGCheckin.clearDraft(localStorage);
+    document.getElementById('ci-main').style.display = 'none';
+    document.getElementById('ci-success').style.display = 'none';
+    document.getElementById('ci-queued').style.display = 'block';
+    document.getElementById('ci-queued-msg').textContent = outcome.message;
+    updateQueueNote();
+  } else {
+    rememberDraft();
+    showToast(outcome.message, 'error');
+  }
+  btn.disabled = false;
+  btn.innerHTML = 'Submit Weekly Check-In →';
+}
 
-  const btn=document.getElementById('ci-btn');
-  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Submitting...';
-  const weekKey=getWeekKey(date);
-  try{
-    const r=await apiPost({ type:'checkin', uid:verifiedGroup.groupUid, met:ciMet, count, date, week:weekKey,
-      newPeople:newPeopleYN, newPeopleCount, decision:decisionYN, decisionNotes,
-      testimony:testimonyYN, testimonyNotes, multiplied:multiplyYN, newLeaderName });
-    if(r.success){
-      const s=getSession(); s.lastGroupUid=verifiedGroup.groupUid; setSession(s);
-      document.getElementById('ci-conf-uid').textContent=verifiedGroup.groupUid;
-      document.getElementById('ci-conf-count').textContent=ciMet==='YES'?(count+' people'):'No meeting';
-      document.getElementById('ci-conf-date').textContent=fmtDate(date);
-      document.getElementById('ci-conf-week').textContent=weekKey;
-      document.getElementById('ci-success-msg').textContent='Your check-in has been logged in the BLG registry.';
-      document.getElementById('ci-main').style.display='none';
-      document.getElementById('ci-success').style.display='block';
-      showToast('Check-in saved! 🙏','success');
-    } else { throw new Error(r.error); }
-  }catch(e){ showToast('Error saving. Please try again.','error'); }
-  btn.disabled=false; btn.innerHTML='Submit Weekly Check-In →';
+async function flushQueue() {
+  if (flushingQueue) return;
+  const queue = BLGCheckin.loadQueue(localStorage);
+  if (!queue.length) { updateQueueNote(); return; }
+  flushingQueue = true;
+  const remain = [];
+  for (let i = 0; i < queue.length; i++) {
+    const result = await BLGCheckin.fetchJson(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(queue[i]) }, { retries: 1, timeoutMs: 20000 });
+    const outcome = BLGCheckin.interpretCheckinResult(result);
+    if (outcome.state === 'saved') continue;
+    if (outcome.state === 'queued') { remain.push.apply(remain, queue.slice(i)); break; }
+  }
+  const before = queue.length;
+  BLGCheckin.saveQueue(localStorage, remain);
+  flushingQueue = false;
+  updateQueueNote();
+  if (before && !remain.length) showToast('Check-ins waiting on this phone were sent.', 'success');
+}
+
+function restoreDraft() {
+  const draft = BLGCheckin.loadDraft(localStorage);
+  if (!draft || !draft.leaderUid || !draft.groupUid) return;
+  verifiedLeader = { uid: draft.leaderUid, first: draft.leaderFirst || '', last: draft.leaderLast || '', city: draft.leaderCity || '', country: draft.leaderCountry || '', role: '', reportsTo: '' };
+  selectedGroup = { uid: draft.groupUid, name: draft.groupName || '', leaderUid: draft.groupLeaderUid || draft.leaderUid, leaderName: draft.groupLeaderName || '', city: draft.groupCity || '', country: draft.groupCountry || '' };
+  leaderGroups = [selectedGroup];
+  pendingRequestId = draft.clientRequestId || '';
+  document.getElementById('ci-leader-suffix').value = String(draft.leaderUid).replace(/^BLG-/, '');
+  document.getElementById('ci-leader-step').style.display = 'none';
+  document.getElementById('ci-attendance').style.display = 'block';
+  document.getElementById('ci-selected-summary').innerHTML = '<div class="field-hint">Restored from this phone. Check the group, then submit.</div>' + groupSummaryHtml();
+  if (draft.date) document.getElementById('ci-date').value = draft.date;
+  if (draft.count) document.getElementById('ci-count').value = draft.count;
+  if (draft.met) setMet(draft.met);
+  showToast('Your unfinished check-in was restored on this phone.', '');
 }
 
 // ── TRANSFER ──
 function toggleTransfer(){ document.getElementById('transfer-form').classList.toggle('show'); }
 async function submitTransfer(){
-  if(!verifiedGroup){showToast('No group selected.','error');return;}
+  if(!selectedGroup){showToast('No group selected.','error');return;}
   const first=document.getElementById('tr-first').value.trim();
   const last=document.getElementById('tr-last').value.trim();
   const email=document.getElementById('tr-email').value.trim();
@@ -816,24 +1142,24 @@ async function submitTransfer(){
   if(!email.includes('@')){showToast('Please enter a valid email.','error');return;}
   if(!isValidPhone(phone)){showToast('Please enter a valid WhatsApp number with country code.','error');return;}
   if(STATE_DATA[country]&&!state){showToast("Please select the new leader's "+STATE_DATA[country].label.replace(' *','.')+'.','error');return;}
-  const referral=getBlgValue('tr-referral-suffix')||verifiedGroup.groupUid;
+  const referral=getBlgValue('tr-referral-suffix')||selectedGroup.uid;
   const btn=document.getElementById('tr-btn');
   btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Transferring...';
   try{
-    const r=await apiPost({ type:'transfer', groupUid:verifiedGroup.groupUid, fromLeaderUid:verifiedGroup.leaderUid,
+    const r=await apiPost({ type:'transfer', groupUid:selectedGroup.uid, fromLeaderUid:selectedGroup.leaderUid,
       newFirst:first, newLast:last, newEmail:email, newPhone:phone,
       newCountry:country, newState:state, newCity:city, newReferral:referral });
     if(r.success){
-      document.getElementById('tr-conf-uid').textContent=verifiedGroup.groupUid;
+      document.getElementById('tr-conf-uid').textContent=BLGCheckin.groupLabel(selectedGroup.uid);
       document.getElementById('tr-conf-new-uid').textContent=r.newLeaderUid;
-      document.getElementById('tr-success-msg').textContent=`${verifiedGroup.groupName} has been transferred to ${r.newLeaderName} (${r.newLeaderUid}).`;
+      document.getElementById('tr-success-msg').textContent=`${selectedGroup.name} has been transferred to ${r.newLeaderName} (${r.newLeaderUid}).`;
       document.getElementById('ci-main').style.display='none';
       document.getElementById('tr-success').style.display='block';
       showToast('Group transferred! ✦','success');
     } else if(r.error==='EMAIL_EXISTS'){
       showToast('That email is already registered as a leader.','error');
     } else { throw new Error(r.error); }
-  }catch(e){ showToast('Transfer error. Please try again.','error'); }
+  }catch(e){ showToast(e.message || 'No connection. The transfer was not confirmed.','error'); }
   btn.disabled=false; btn.innerHTML='Confirm Transfer of Leadership →';
 }
 
@@ -845,13 +1171,24 @@ function showToast(msg,type=''){
 }
 
 // ── INIT ──
-document.getElementById('current-week-label').textContent=getWeekRange();
+document.getElementById('current-week-label').textContent=BLGCheckin.weekRangeLabel(BLGCheckin.localToday());
+capMeetingDates();
 document.getElementById('ci-date').value=todayStr();
-const _s=getSession();
-if(_s.lastGroupUid){
-  const suffix=_s.lastGroupUid.replace('BLG-','');
-  document.getElementById('ci-group-suffix').value=suffix;
-}
+if (BLGCheckin.demoFromLocation()) document.getElementById('demo-banner').style.display='block';
+document.getElementById('ci-leader-suffix').addEventListener('input', function () {
+  this.value = this.value.replace(/\D/g, '').slice(0, 5);
+  if (this.value.length < 5) { lookupGuard.start('leader'); return; }
+  findLeaderGroups();
+});
+['ci-count','ci-new-count','ci-decision-notes','ci-testimony-notes','ci-new-leader-name'].forEach(function (id) {
+  const node = document.getElementById(id);
+  if (node) node.addEventListener('input', rememberDraft);
+});
+window.addEventListener('pagehide', rememberDraft);
+window.addEventListener('online', flushQueue);
+restoreDraft();
+updateQueueNote();
+flushQueue();
 </script>
 </body>
 </html>

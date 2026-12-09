@@ -31,6 +31,18 @@
     return String(value == null ? '' : value).trim();
   }
 
+  // Group numbers are stored as BLG-#####, the same shape as leader numbers.
+  // Screens show GRP-##### so the two cannot be mistaken. Keep this identical
+  // to BLGCheckin.groupLabel.
+  function groupLabel(value) {
+    var text = trim(value).toUpperCase();
+    var match = /^(?:BLG|GRP)-(\d{1,6})$/.exec(text);
+    if (!match) return text;
+    var digits = match[1];
+    while (digits.length < 5) digits = '0' + digits;
+    return 'GRP-' + digits;
+  }
+
   function isLeaderUid(value) {
     return UID_RE.test(trim(value));
   }
@@ -493,7 +505,7 @@
     return groups.map(function (group) {
       var count = finiteNumber(group.checkinsThisWeek);
       return '<span class="hier-group-chip"><span class="ci-dot' + (count > 0 ? ' active' : '') + '"></span>' +
-        escapeHtml(group.uid) + (group.name ? ' · ' + escapeHtml(group.name) : '') +
+        escapeHtml(groupLabel(group.uid)) + (group.name ? ' · ' + escapeHtml(group.name) : '') +
         (count > 0 ? ' <b style="color:#16a34a">(' + count + ')</b>' : '') + '</span>';
     }).join('');
   }
@@ -542,7 +554,7 @@
     }
     var body = groups.map(function (group) {
       var where = [group.city, group.country].filter(Boolean).join(', ');
-      return '<tr><td style="font-weight:700;color:var(--gold)">' + escapeHtml(group.uid) + '</td>' +
+      return '<tr><td style="font-weight:700;color:var(--gold)">' + escapeHtml(groupLabel(group.uid)) + '</td>' +
         '<td>' + escapeHtml(group.name || '—') + '</td>' +
         '<td style="font-size:12px;color:var(--muted)">' + escapeHtml(where || '—') + '</td>' +
         '<td style="font-size:12px">' + escapeHtml(group.leaderName || group.leaderUID || '—') + '</td>' +
@@ -557,6 +569,7 @@
   }
 
   return {
+    groupLabel: groupLabel,
     isLeaderUid: isLeaderUid,
     isGroupActive: isGroupActive,
     isHubPastor: isHubPastor,
