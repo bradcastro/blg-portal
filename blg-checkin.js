@@ -375,7 +375,7 @@
         checkinsThisWeek: finiteCount(group.checkinsThisWeek) || Number(group.checkinsThisWeek) || 0
       });
     }
-    (data.directGroups || []).forEach(function (group) { add(group, viewerUid, selfName); });
+    (data.directGroups || []).forEach(function (group) { add(group, group.leaderUid || viewerUid, group.leaderName || selfName); });
     (data.groups || []).forEach(function (group) {
       add(group, group.leaderUid || viewerUid, group.leaderName || selfName);
     });
@@ -384,8 +384,8 @@
       if (!pastorUid) return;
       var pastorName = trim((pastor.firstName || pastor.first || '') + ' ' + (pastor.lastName || pastor.last || ''));
       (pastor.groups || []).forEach(function (group) {
-        if (pastorUid === viewerUid) add(group, viewerUid, selfName);
-        else add(group, pastorUid, pastorName);
+        if (pastorUid === viewerUid) add(group, group.leaderUid || viewerUid, group.leaderName || selfName);
+        else add(group, group.leaderUid || pastorUid, group.leaderName || pastorName);
       });
     });
     return { ok: true, message: '', groups: groups };

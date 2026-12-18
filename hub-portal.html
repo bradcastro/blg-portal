@@ -503,10 +503,10 @@
   <div id="hp-view" style="display:none">
     <div class="section-heading">
       <h3>My Partner Pastors</h3>
-      <button class="btn btn-navy btn-sm" onclick="openAddPPModal()">+ Add Partner Pastor</button>
+      <button class="btn btn-navy btn-sm" onclick="showToast('Ask the Partner Pastor to link your Hub Pastor ID in their portal.')">+ Add Partner Pastor</button>
     </div>
     <div class="info-banner" id="hp-cloud-note" style="display:none">
-      ℹ <span><strong>Cloud sync pending.</strong> Partner Pastor assignments are stored locally until the Apps Script is updated. See setup guide for instructions.</span>
+      ℹ <span><strong>Cloud sync pending.</strong> Partner Pastors must link themselves to your Hub Pastor ID. The dashboard shows confirmed registry relationships.</span>
     </div>
     <div id="pp-list" class="pp-list">
       <div class="empty-state"><p>No Partner Pastors yet. Click + Add Partner Pastor to add one.</p></div>
@@ -520,10 +520,12 @@
       <button class="btn btn-navy btn-sm" onclick="openAddGroupModal()">+ Add Group</button>
     </div>
     <div class="info-banner" id="pp-cloud-note" style="display:none">
-      ℹ <span><strong>Cloud sync pending.</strong> Group assignments are stored locally until the Apps Script is updated.</span>
+      ℹ <span><strong>Cloud sync pending.</strong> Group supervision requests require BLG approval; ownership stays with the existing leader.</span>
     </div>
+    <button class="btn btn-outline btn-sm" id="sync-saved-groups" style="display:none;margin-bottom:12px" onclick="syncSavedGroups()">Request sync of saved groups</button>
+    <div id="group-requests" class="group-list"></div>
     <div id="my-groups-list" class="group-list">
-      <div class="empty-state"><p>No groups yet. Click + Add Group to add a BLG group to your dashboard.</p></div>
+      <div class="empty-state"><p>Loading your registered groups…</p></div>
     </div>
   </div>
 
@@ -656,7 +658,7 @@
   <div class="modal">
     <button class="modal-close" onclick="closeModal('add-group-modal')">✕</button>
     <div class="modal-title">Add BLG Group</div>
-    <div class="modal-sub">Enter a BLG Group ID to add it to your dashboard.</div>
+    <div class="modal-sub">Enter a BLG Group ID to request supervision. The existing leader retains ownership. BLG approves the request before reporting is enabled.</div>
     <div class="blg-field">
       <label for="ag-suffix">BLG Group ID</label>
       <div class="blg-input-wrap" id="ag-wrap">
@@ -732,7 +734,7 @@
       </div>
     </div>
     <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border)">
-      <button class="btn btn-danger btn-sm" style="width:100%" onclick="confirmSignOut()">Sign Out & Clear Local Data</button>
+      <button class="btn btn-danger btn-sm" style="width:100%" onclick="confirmSignOut()">Sign Out (Keep Saved Data)</button>
     </div>
   </div>
 </div>
@@ -799,6 +801,9 @@ const API = 'https://script.google.com/macros/s/AKfycbxmSUtTk50by7M-Y3-RuTrRlnUj
 let session = null; // { uid, first, last, role, reportsTo }
 const guards = BLGCheckin.createLookupGuard();
 let serverGroups = [];
+let cloudDashboard = null;
+let cloudLoadToken = 0;
+let cloudBusy = false;
 let batchEdits = {};
 let batchPending = [];
 let hubCheckinRequestId = '';
@@ -1023,6 +1028,11 @@ function enterPortal() {
 }
 
 function signOut() {
+  cloudLoadToken++;
+  cloudDashboard = null;
+  serverGroups = [];
+  batchEdits = {};
+  batchPending = [];
   session = null;
   localData = {};
   document.getElementById('dashboard-screen').style.display = 'none';
@@ -1033,10 +1043,10 @@ function signOut() {
 
 function confirmSignOut() {
   if (!session) return;
-  try { localStorage.removeItem(lsKey(session.uid)); } catch(e) {}
+  // Keep unsynced group assignments until the administrator has reviewed them.
   closeModal('role-modal');
   signOut();
-  showToast('Signed out and local data cleared.');
+  showToast('Signed out. Saved group requests are preserved.');
 }
 
 // ── Group Registration Flow ────────────────────────────────────────
@@ -1153,6 +1163,7 @@ async function submitGroupLeaderReg() {
 // ── Dashboard ──────────────────────────────────────────────────────
 function renderDashboard() {
   const role = session.role || '';
+  document.getElementById('stat-pps').closest('.stat-card').style.display = role === 'Hub Pastor' ? '' : 'none';
   document.getElementById('dash-name').textContent = session.first + ' ' + session.last;
   document.getElementById('dash-uid').textContent  = 'Leader ' + session.uid;
   document.getElementById('dash-role-badge').textContent = role || 'No Role Set';
@@ -1203,53 +1214,21 @@ function renderHPAssignSection() {
 
 // ── Hub Pastor view ────────────────────────────────────────────────
 function renderHPView() {
-  const pps = localData.partnerPastors || [];
-  let totalGroups = 0;
-  pps.forEach(pp => { totalGroups += (pp.groups || []).length; });
-  document.getElementById('stat-pps').textContent = pps.length;
-  document.getElementById('stat-groups').textContent = (localData.groups || []).length;
-  document.getElementById('stat-total-groups').textContent = totalGroups + (localData.groups || []).length;
-
-  // Show cloud-pending note if using localStorage
+  const pps = cloudDashboard ? cloudDashboard.partnerPastors : [];
+  const direct = cloudDashboard ? cloudDashboard.directGroups : [];
+  document.getElementById('stat-pps').textContent = cloudDashboard ? pps.length : '—';
+  document.getElementById('stat-groups').textContent = cloudDashboard ? direct.length : '—';
+  document.getElementById('stat-total-groups').textContent = cloudDashboard ? serverGroups.length : '—';
   document.getElementById('hp-cloud-note').style.display = 'block';
-
   const container = document.getElementById('pp-list');
-  if (!pps.length) {
-    container.innerHTML = '<div class="empty-state"><p>No Partner Pastors yet. Click <strong>+ Add Partner Pastor</strong> to add one.</p></div>';
-    return;
-  }
-  container.innerHTML = pps.map((pp, i) => {
-    const init = ((pp.first||'?')[0] + (pp.last||'?')[0]).toUpperCase();
-    const groups = pp.groups || [];
-    return `<div class="pp-card" id="pp-card-${i}">
-      <div class="pp-card-header" onclick="togglePP(${i})">
-        <div class="pp-avatar">${init}</div>
-        <div class="pp-info">
-          <div class="pp-name">${pp.first} ${pp.last}</div>
-          <div class="pp-meta">${pp.uid}${pp.city ? ' · ' + pp.city : ''}</div>
-        </div>
-        <div class="pp-right">
-          <span class="count-badge">${groups.length} group${groups.length!==1?'s':''}</span>
-          <span class="count-badge" style="cursor:pointer;background:var(--error);color:#fff;border-color:var(--error)" onclick="event.stopPropagation();removePP('${pp.uid}')">✕</span>
-          <span class="chevron">▾</span>
-        </div>
-      </div>
-      <div class="pp-groups">
-        ${groups.length ? `<div class="group-list">${groups.map(g => `
-          <div class="group-row">
-            <div class="group-dot"></div>
-            <div class="group-info">
-              <div class="g-name">${g.name || g.uid}</div>
-              <div class="g-meta"><span class="id-chip group">${gid(g.uid)}</span>${g.city ? ' · ' + g.city : ''}</div>
-            </div>
-            <div class="group-actions">
-              <button class="btn btn-outline btn-xs" onclick="openCheckin('${g.uid}','${esc(g.name||g.uid)}')">Check In</button>
-            </div>
-          </div>`).join('')}
-        </div>` : '<div class="empty-state" style="padding:14px"><p>No groups under this pastor yet.</p></div>'}
-      </div>
-    </div>`;
-  }).join('');
+  if (!cloudDashboard) { container.textContent = 'Waiting for registry…'; return; }
+  const renderGroup = g => '<div class="group-row"><div class="group-info"><div class="g-name">' +
+    htmlEscape(g.name || g.uid) + '</div><div class="g-meta">' + htmlEscape(gid(g.uid)) +
+    '</div></div><button class="btn btn-outline btn-xs" data-group-checkin="' + htmlEscape(g.uid) + '">Check In</button></div>';
+  container.innerHTML = (direct.length ? '<h4>My groups</h4>' + direct.map(renderGroup).join('') : '') +
+    pps.map((p,i) => '<div class="pp-card" id="pp-card-' + i + '"><div class="pp-card-header" onclick="togglePP(' + i + ')"><div class="pp-info"><div class="pp-name">' + htmlEscape((p.first || '')+' '+(p.last || '')) + '</div></div><span class="count-badge">' + p.groups.length + ' groups</span></div><div class="pp-groups">' + p.groups.map(renderGroup).join('') + '</div></div>').join('') ||
+    '<div class="empty-state">No groups or Partner Pastors are linked in the registry.</div>';
+  bindCloudGroupButtons(container);
 }
 
 function togglePP(i) { document.getElementById('pp-card-' + i).classList.toggle('expanded'); }
@@ -1262,36 +1241,76 @@ function removePP(uid) {
 }
 
 // ── Partner Pastor view ────────────────────────────────────────────
-function renderPPView() {
-  const groups = localData.groups || [];
-  document.getElementById('stat-pps').closest('.stat-card').style.display = 'none';
-  document.getElementById('stat-groups').textContent = groups.length;
-  document.getElementById('stat-total-groups').textContent = groups.length;
-  document.getElementById('pp-cloud-note').style.display = 'block';
-
-  const container = document.getElementById('my-groups-list');
-  if (!groups.length) {
-    container.innerHTML = '<div class="empty-state"><p>No groups yet. Click <strong>+ Add Group</strong> to add a BLG group.</p></div>';
-    return;
-  }
-  container.innerHTML = groups.map(g => `
-    <div class="group-row">
-      <div class="group-dot"></div>
-      <div class="group-info">
-        <div class="g-name">${g.name || g.uid}</div>
-        <div class="g-meta"><span class="id-chip group">${gid(g.uid)}</span>${g.city ? ' · ' + g.city : ''}</div>
-      </div>
-      <div class="group-actions">
-        <button class="btn btn-outline btn-xs" onclick="openCheckin('${g.uid}','${esc(g.name||g.uid)}')">Check In</button>
-        <button class="btn btn-ghost btn-xs" onclick="removeGroup('${g.uid}')">✕</button>
-      </div>
-    </div>`).join('');
+function bindCloudGroupButtons(container) {
+  container.querySelectorAll('[data-group-checkin]').forEach(btn => btn.addEventListener('click', () => {
+    const g = serverGroups.find(row => row.uid === btn.dataset.groupCheckin);
+    if (g) openCheckin(g.uid, g.name, g.leaderName, g.leaderUid);
+  }));
+  container.querySelectorAll('[data-group-remove]').forEach(btn => btn.addEventListener('click', () => removeGroup(btn.dataset.groupRemove)));
 }
 
-function removeGroup(uid) {
-  localData.groups = (localData.groups || []).filter(g => g.uid !== uid);
-  saveLocal(session.uid, localData);
-  renderPPView();
+function renderPPView() {
+  const groups = cloudDashboard ? serverGroups : [];
+  document.getElementById('stat-pps').closest('.stat-card').style.display = 'none';
+  document.getElementById('stat-groups').textContent = cloudDashboard ? groups.length : '—';
+  document.getElementById('stat-total-groups').textContent = cloudDashboard ? groups.length : '—';
+  document.getElementById('pp-cloud-note').style.display = 'block';
+  const saved = Array.isArray(localData.groups) ? localData.groups : [];
+  const requests = cloudDashboard ? cloudDashboard.requests : [];
+  const missing = saved.filter(g => !groups.some(row => row.uid === BLGCheckin.canonicalUid(g.uid)) &&
+    !requests.some(link => link.groupUid === BLGCheckin.canonicalUid(g.uid)));
+  const sync = document.getElementById('sync-saved-groups');
+  sync.style.display = cloudDashboard && missing.length ? '' : 'none';
+  sync.textContent = 'Request sync of ' + missing.length + ' saved group(s)';
+  sync.disabled = cloudBusy;
+  const req = document.getElementById('group-requests');
+  req.innerHTML = requests.filter(link => link.status !== 'APPROVED' || link.removalRequested).map(link =>
+    '<div class="group-row"><div class="group-info">' + htmlEscape(gid(link.groupUid)) + ' · ' +
+    htmlEscape(link.removalRequested ? 'Removal requested' : link.status) + '</div></div>').join('');
+  const container = document.getElementById('my-groups-list');
+  if (!cloudDashboard) { container.textContent = 'Waiting for registry… Saved groups on this device are preserved.'; return; }
+  container.innerHTML = groups.map(g => '<div class="group-row"><div class="group-dot"></div><div class="group-info"><div class="g-name">' +
+    htmlEscape(g.name || g.uid) + '</div><div class="g-meta">' + htmlEscape(gid(g.uid)) + ' · Leader ' +
+    htmlEscape(g.leaderName || g.leaderUid) + (g.leaderUid === session.uid ? ' · Own group' : ' · Supervised group') +
+    '</div></div><div class="group-actions"><button class="btn btn-outline btn-xs" data-group-checkin="' + htmlEscape(g.uid) + '">Check In</button>' +
+    (g.leaderUid !== session.uid ? '<button class="btn btn-ghost btn-xs" data-group-remove="' + htmlEscape(g.uid) + '">Request removal</button>' : '') +
+    '</div></div>').join('') || '<div class="empty-state">No approved groups are linked to this leader yet.</div>';
+  bindCloudGroupButtons(container);
+}
+
+async function requestSupervision(uid, groupUid, type) {
+  const data = await apiPost({type: type || 'requestGroupAssignment', supervisorUid: uid, groupUid});
+  if (!data || !data.success) throw new Error(data && (data.message || data.error) || 'Registry did not accept the request.');
+  return data.status;
+}
+
+async function syncSavedGroups() {
+  if (!session || !cloudDashboard || cloudBusy) return;
+  const uid = session.uid;
+  const saved = (localData.groups || []).filter(g => !serverGroups.some(row => row.uid === BLGCheckin.canonicalUid(g.uid)) &&
+    !cloudDashboard.requests.some(link => link.groupUid === BLGCheckin.canonicalUid(g.uid)));
+  if (!saved.length || !confirm('Send ' + saved.length + ' saved group(s) to BLG for supervision approval? Ownership will not change.')) return;
+  cloudBusy = true; renderPPView();
+  let sent = 0;
+  for (const group of saved) {
+    if (!session || session.uid !== uid) break;
+    try { await requestSupervision(uid, BLGCheckin.canonicalUid(group.uid)); sent++; }
+    catch(e) { console.warn('Group request not saved', e); }
+  }
+  cloudBusy = false;
+  if (session && session.uid === uid) {
+    showToast(sent + ' of ' + saved.length + ' requests received. Original saved list is preserved.', sent === saved.length ? 'success' : 'error');
+    await loadBatchGroups();
+  }
+}
+
+async function removeGroup(uid) {
+  if (!session || !confirm('Request removal of this supervision link? The original leader will keep the group.')) return;
+  const owner = session.uid;
+  try {
+    await requestSupervision(owner, uid, 'requestGroupRemoval');
+    if (session && session.uid === owner) { showToast('Removal request received.'); await loadBatchGroups(); }
+  } catch(e) { showToast(e.message, 'error'); }
 }
 
 // ── Role setup ────────────────────────────────────────────────────
@@ -1364,18 +1383,22 @@ async function lookupGroup(uid, token) {
   }
 }
 
-function confirmAddGroup() {
-  if (!verifiedGroup) return;
-  localData.groups = localData.groups || [];
-  if (localData.groups.find(g => g.uid === verifiedGroup.uid)) {
-    showToast('That group is already in your list.', 'error');
-    return;
-  }
-  localData.groups.push(verifiedGroup);
-  saveLocal(session.uid, localData);
-  closeModal('add-group-modal');
-  renderPPView();
-  showToast('Group added!', 'success');
+async function confirmAddGroup() {
+  if (!verifiedGroup || !session || cloudBusy) return;
+  const uid = session.uid;
+  const group = verifiedGroup;
+  if (serverGroups.some(g => g.uid === group.uid)) { showToast('That group is already in your registry list.'); return; }
+  const button = document.getElementById('ag-confirm-btn');
+  cloudBusy = true; button.disabled = true;
+  try {
+    const status = await requestSupervision(uid, group.uid);
+    if (session && session.uid === uid) {
+      closeModal('add-group-modal');
+      showToast(status === 'PENDING' ? 'Supervision requested. BLG approval is pending.' : 'Registry status: ' + status, 'success');
+      await loadBatchGroups();
+    }
+  } catch(e) { showToast(e.message, 'error'); }
+  finally { cloudBusy = false; button.disabled = false; if (session && session.uid === uid) renderPPView(); }
 }
 
 // ── Add Partner Pastor modal (HP) ─────────────────────────────────
@@ -1533,7 +1556,7 @@ function setCiMul(val) {
 }
 
 function openCheckin(groupUID, groupName, leaderName, leaderUid) {
-  if (serverGroups.length && !BLGCheckin.groupIsSelectable(serverGroups, groupUID)) {
+  if (!cloudDashboard || !BLGCheckin.groupIsSelectable(serverGroups, groupUID)) {
     showToast('That group is not linked to your leader number.', 'error');
     return;
   }
@@ -1568,7 +1591,7 @@ async function submitCheckin() {
   const dateError = BLGCheckin.validateMeetingDate(date, BLGCheckin.localToday());
   if (dateError) { showToast(dateError, 'error'); return; }
   if (ciMet && count < 1) { showToast('Please enter the attendee count.', 'error'); return; }
-  if (serverGroups.length && !BLGCheckin.groupIsSelectable(serverGroups, groupUID)) {
+  if (!cloudDashboard || !BLGCheckin.groupIsSelectable(serverGroups, groupUID)) {
     showToast('That group is not linked to your leader number.', 'error');
     return;
   }
@@ -1788,34 +1811,33 @@ async function loadBatchGroups() {
   const card = document.getElementById('batch-card');
   const status = document.getElementById('batch-status');
   if (!session || !session.uid) { card.style.display = 'none'; return; }
-  card.style.display = 'block';
-  status.style.display = 'flex';
-  status.textContent = 'Loading your groups…';
+  const uid = session.uid;
+  const token = ++cloudLoadToken;
+  const current = () => session && session.uid === uid && token === cloudLoadToken;
+  cloudDashboard = null; serverGroups = []; renderBatchList();
+  document.getElementById('batch-submit').disabled = true;
+  card.style.display = 'block'; status.style.display = 'flex'; status.textContent = 'Loading your groups…';
   try {
-    const newer = await BLGCheckin.fetchJson(API + '?' + new URLSearchParams({ type: 'getLeaderGroups', uid: session.uid }), { method: 'GET' }, { retries: 1, timeoutMs: 20000 });
-    let listed = { ok: false, groups: [] };
-    if (newer.kind === 'ok' && newer.body && newer.body.success && Array.isArray(newer.body.groups)) {
-      listed = BLGCheckin.groupsForCheckin(newer.body, session);
+    const data = await apiGet({type:'getHubDashboard', uid});
+    if (!current()) return;
+    if (!data || !data.success || data.supervisionVersion !== 1 || !Array.isArray(data.groups) ||
+        !Array.isArray(data.directGroups) || !Array.isArray(data.partnerPastors) || !Array.isArray(data.requests)) {
+      throw new Error(data && (data.message || data.error) || 'Registry update required.');
     }
-    if (!listed.ok) {
-      const hier = await apiGet({ type: 'getHierarchy', uid: session.uid });
-      listed = BLGCheckin.groupsForCheckin(hier, session);
-    }
-    if (!listed.ok) {
-      status.textContent = listed.message || 'Your groups could not be loaded.';
-      return;
-    }
-    serverGroups = listed.groups;
+    const listed = BLGCheckin.groupsForCheckin({success:true, groups:data.groups}, session);
+    if (!listed.ok) throw new Error(listed.message);
+    cloudDashboard = data; serverGroups = listed.groups;
     status.style.display = serverGroups.length ? 'none' : 'flex';
-    if (!serverGroups.length) status.textContent = 'No groups are linked to this leader number yet.';
+    if (!serverGroups.length) status.textContent = 'No approved groups are linked to this leader number yet.';
+    document.getElementById('batch-submit').disabled = !serverGroups.length;
     if (!document.getElementById('batch-date').value) document.getElementById('batch-date').value = BLGCheckin.localToday();
     capMeetingDates();
     renderBatchList();
-  } catch (e) {
+    if (session.role === 'Hub Pastor') renderHPView(); else renderPPView();
+  } catch(e) {
+    if (!current()) return;
     status.style.display = 'flex';
-    status.textContent = e.kind === 'offline'
-      ? 'No connection. The group list will load when you have a signal.'
-      : 'The registry had a problem. Your number may be correct. Wait and try again.';
+    status.textContent = e.kind === 'offline' ? 'No connection. Saved groups are preserved.' : 'Registry unavailable or supervision update not deployed. Saved groups are preserved. ' + (e.message || '');
   }
 }
 

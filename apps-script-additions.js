@@ -13,6 +13,7 @@
 //   - active groups they currently lead, plus
 //   - only when Role is exactly "Hub Pastor", active groups currently led by
 //     people whose ReportsTo value is exactly that hub's BLG ID.
+// Approved GroupAssignments also grant scoped supervision without ownership changes.
 // The network is one level deep. Referral Leader UID, Original Owner UID, and
 // a browser's local pastor list are not relationships. A ReportsTo cell counts
 // only when it is BLG-#####; a monthly-metric number in that column does not.
@@ -116,7 +117,7 @@ function trimName_(first, last) {
   return String((first || '') + ' ' + (last || '')).replace(/\s+/g, ' ').trim();
 }
 
-function groupsAuthorizedForLeader_(viewerUid, leaders, groups) {
+function groupsAuthorizedForLeader_(viewerUid, leaders, groups, assignments) {
   var id = String(viewerUid == null ? '' : viewerUid).trim();
   var viewer = null;
   var list = leaders || [];
@@ -133,25 +134,29 @@ function groupsAuthorizedForLeader_(viewerUid, leaders, groups) {
       }
     }
   }
+  var supervised = {};
+  (assignments || []).forEach(function (link) {
+    if (link.status === 'APPROVED' && allowedLeaders[link.supervisorUid]) supervised[link.groupUid] = true;
+  });
   var result = [];
   var groupList = groups || [];
   for (var g = 0; g < groupList.length; g++) {
     var group = groupList[g];
     if (!isGroupActive_(group.active)) continue;
-    if (!allowedLeaders[String(group.leaderUid == null ? '' : group.leaderUid).trim()]) continue;
+    if (!allowedLeaders[String(group.leaderUid == null ? '' : group.leaderUid).trim()] && (!supervised[group.uid] || String(group.active).trim().toUpperCase() === 'NO')) continue;
     result.push(group);
   }
   return result;
 }
 
-function presentNetwork_(viewerUid, leaders, groups) {
+function presentNetwork_(viewerUid, leaders, groups, assignments) {
   var id = String(viewerUid == null ? '' : viewerUid).trim();
   var viewer = null;
   var list = leaders || [];
   for (var i = 0; i < list.length; i++) {
     if (String(list[i].uid == null ? '' : list[i].uid).trim() === id) viewer = list[i];
   }
-  var allowed = groupsAuthorizedForLeader_(viewerUid, leaders, groups);
+  var allowed = groupsAuthorizedForLeader_(viewerUid, leaders, groups, assignments);
   var directGroups = [];
   var byLeader = {};
   for (var g = 0; g < allowed.length; g++) {
@@ -164,10 +169,19 @@ function presentNetwork_(viewerUid, leaders, groups) {
       country: group.country ? String(group.country) : '',
       created: group.created ? String(group.created) : ''
     };
-    if (copy.leaderUid === id) directGroups.push(copy);
-    else {
-      if (!byLeader[copy.leaderUid]) byLeader[copy.leaderUid] = [];
-      byLeader[copy.leaderUid].push(copy);
+    var supervisor = copy.leaderUid === id ? id : '';
+    var links = (assignments || []).filter(function (link) { return link.status === 'APPROVED' && link.groupUid === copy.uid; });
+    if (!supervisor && links.some(function (link) { return link.supervisorUid === id; })) supervisor = id;
+    if (!supervisor && viewer && isHubPastor_(viewer)) {
+      var candidates = list.filter(function (person) { return person.uid !== id && supervisorUid_(person) === id; });
+      var owner = candidates.find(function (person) { return person.uid === copy.leaderUid; });
+      var linked = candidates.find(function (person) { return links.some(function (link) { return link.supervisorUid === person.uid; }); });
+      supervisor = owner ? owner.uid : linked ? linked.uid : '';
+    }
+    if (supervisor === id) directGroups.push(copy);
+    else if (supervisor) {
+      if (!byLeader[supervisor]) byLeader[supervisor] = [];
+      byLeader[supervisor].push(copy);
     }
   }
   var subordinates = [];
@@ -189,8 +203,16 @@ function presentNetwork_(viewerUid, leaders, groups) {
   return { directGroups: directGroups, subordinates: subordinates };
 }
 
+function registrySpreadsheet_() {
+  // Web apps may not have an active spreadsheet; use the existing project ID if defined.
+  if (typeof SHEET_ID !== 'undefined' && SHEET_ID) return SpreadsheetApp.openById(SHEET_ID);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('Registry spreadsheet is not configured.');
+  return ss;
+}
+
 function readSheet_(name) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  var sheet = registrySpreadsheet_().getSheetByName(name);
   if (!sheet) return null;
   var values = sheet.getDataRange().getValues();
   var rows = [];
@@ -277,7 +299,7 @@ function recentCheckinCounts_(checkinsTable) {
   return counts;
 }
 
-function withCheckinCounts_(groups, counts) {
+function withCheckinCounts_(groups, counts, leaders) {
   var out = [];
   for (var i = 0; i < groups.length; i++) {
     out.push({
@@ -285,6 +307,8 @@ function withCheckinCounts_(groups, counts) {
       name: groups[i].name || '',
       city: groups[i].city || '',
       country: groups[i].country || '',
+      leaderUid: groups[i].leaderUid,
+      leaderName: (function(){ var person = (leaders || []).find(function(l){ return l.uid === groups[i].leaderUid; }); return person ? trimName_(person.first, person.last) : ''; })(),
       checkinsThisWeek: counts[groups[i].uid] || 0
     });
   }
@@ -301,7 +325,7 @@ function buildHierarchyResponse_(uid) {
     if (leaders[i].uid === id) viewer = leaders[i];
   }
   if (!viewer) return { success: false, message: 'Leader not found' };
-  var network = presentNetwork_(id, leaders, mapGroups_(readSheet_('Groups')));
+  var network = presentNetwork_(id, leaders, mapGroups_(readSheet_('Groups')), readGroupAssignments_());
   var counts = recentCheckinCounts_(readSheet_('Checkins'));
   if (isHubPastor_(viewer)) {
     var pastors = [];
@@ -313,14 +337,14 @@ function buildHierarchyResponse_(uid) {
         lastName: sub.last || '',
         city: sub.city || '',
         country: sub.country || '',
-        groups: withCheckinCounts_(sub.groups, counts)
+        groups: withCheckinCounts_(sub.groups, counts, leaders)
       });
     }
     return {
       success: true,
       role: 'Hub Pastor',
       partnerPastors: pastors,
-      directGroups: withCheckinCounts_(network.directGroups, counts)
+      directGroups: withCheckinCounts_(network.directGroups, counts, leaders)
     };
   }
   var supervisor = supervisorUid_(viewer);
@@ -336,7 +360,7 @@ function buildHierarchyResponse_(uid) {
   return {
     success: true,
     role: 'Partner Pastor',
-    groups: withCheckinCounts_(network.directGroups, counts),
+    groups: withCheckinCounts_(network.directGroups, counts, leaders),
     hubPastor: hubPastor
   };
 }
@@ -410,7 +434,7 @@ function handleGetCheckinReport_(uid, startDate, endDate) {
     if (leaders[i].uid === id) viewer = leaders[i];
   }
   if (!viewer) return { success: false, rows: [], message: 'Leader not found' };
-  var allowed = groupsAuthorizedForLeader_(id, leaders, mapGroups_(readSheet_('Groups')));
+  var allowed = groupsAuthorizedForLeader_(id, leaders, mapGroups_(readSheet_('Groups')), readGroupAssignments_());
   var allowedIds = {};
   var groupInfo = {};
   for (var g = 0; g < allowed.length; g++) {
@@ -461,7 +485,7 @@ function handleGetInactiveGroups_(uid, weeks) {
     if (leaders[i].uid === id) viewer = leaders[i];
   }
   if (!viewer) return { success: false, scoped: true, groups: [], message: 'Leader not found' };
-  var network = presentNetwork_(id, leaders, mapGroups_(readSheet_('Groups')));
+  var network = presentNetwork_(id, leaders, mapGroups_(readSheet_('Groups')), readGroupAssignments_());
   var scope = [];
   for (var d = 0; d < network.directGroups.length; d++) {
     var own = network.directGroups[d];
@@ -470,8 +494,8 @@ function handleGetInactiveGroups_(uid, weeks) {
       name: own.name,
       city: own.city,
       country: own.country,
-      leaderUID: id,
-      leaderName: trimName_(viewer.first, viewer.last),
+      leaderUID: own.leaderUid,
+      leaderName: (function(){ var p = leaders.find(function(l){ return l.uid === own.leaderUid; }); return p ? trimName_(p.first, p.last) : own.leaderUid; })(),
       created: own.created || ''
     });
   }
@@ -483,8 +507,8 @@ function handleGetInactiveGroups_(uid, weeks) {
         name: sub.groups[g].name,
         city: sub.groups[g].city,
         country: sub.groups[g].country,
-        leaderUID: sub.uid,
-        leaderName: trimName_(sub.first, sub.last),
+        leaderUID: sub.groups[g].leaderUid,
+        leaderName: (function(){ var p = leaders.find(function(l){ return l.uid === sub.groups[g].leaderUid; }); return p ? trimName_(p.first, p.last) : sub.groups[g].leaderUid; })(),
         created: sub.groups[g].created || ''
       });
     }
@@ -515,7 +539,7 @@ function handleGetInactiveGroups_(uid, weeks) {
 function collectGroupUIDs_(uid) {
   var leadersTable = readSheet_('Leaders');
   if (!leadersTable) return {};
-  var allowed = groupsAuthorizedForLeader_(uid, mapLeaders_(leadersTable), mapGroups_(readSheet_('Groups')));
+  var allowed = groupsAuthorizedForLeader_(uid, mapLeaders_(leadersTable), mapGroups_(readSheet_('Groups')), readGroupAssignments_());
   var result = {};
   for (var i = 0; i < allowed.length; i++) result[allowed[i].uid] = true;
   return result;
@@ -538,3 +562,89 @@ function collectGroupUIDs_(uid) {
 //   case 'assignReportsTo':
 //     return jsonResponse_(handleAssignReportsTo_(body.leaderUID, body.supervisorUID));
 // ─────────────────────────────────────────────────────────────────────────
+
+
+// ── Group supervision (no ownership transfer) ──
+// The public portal can request a link, but only a spreadsheet editor can
+// approve it. Never use a public ID alone to grant cross-owner report access.
+var ASSIGNMENT_HEADERS_ = ['Supervisor UID', 'Group UID', 'Status', 'Requested At', 'Removal Requested At'];
+
+function readGroupAssignments_() {
+  var table = readSheet_('GroupAssignments');
+  if (!table) return [];
+  if (ASSIGNMENT_HEADERS_.some(function (header, i) { return table.headers[i] !== header; })) {
+    throw new Error('GroupAssignments headers do not match expected layout');
+  }
+  return table.rows.map(function (row) {
+    return { supervisorUid: String(row[0] || '').trim(), groupUid: String(row[1] || '').trim(),
+      status: String(row[2] || '').trim().toUpperCase(), removalRequested: !!row[4] };
+  }).filter(function (link) { return isLeaderUid_(link.supervisorUid) && isLeaderUid_(link.groupUid); });
+}
+
+// Run manually as spreadsheet administrator once; safe for existing data.
+function setupGroupAssignments() {
+  var ss = registrySpreadsheet_();
+  var sheet = ss.getSheetByName('GroupAssignments');
+  if (!sheet) {
+    sheet = ss.insertSheet('GroupAssignments');
+    sheet.getRange(1, 1, 1, ASSIGNMENT_HEADERS_.length).setValues([ASSIGNMENT_HEADERS_]);
+    sheet.setFrozenRows(1);
+  }
+  readGroupAssignments_();
+}
+
+function handleGroupAssignmentRequest_(body) {
+  var id = String(body.supervisorUid || '').trim().toUpperCase();
+  var groupId = String(body.groupUid || '').trim().toUpperCase().replace(/^GRP-/, 'BLG-');
+  if (!isLeaderUid_(id) || !isLeaderUid_(groupId)) return { success: false, message: 'Invalid leader or group ID.' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var leaders = mapLeaders_(readSheet_('Leaders'));
+    var person = leaders.find(function (l) { return l.uid === id; });
+    var group = mapGroups_(readSheet_('Groups')).find(function (g) { return g.uid === groupId; });
+    if (!person || (person.role !== 'Partner Pastor' && person.role !== 'Hub Pastor')) return { success: false, message: 'Pastor not found.' };
+    if (!group || !isGroupActive_(group.active) || String(group.active).trim().toUpperCase() === 'NO') return { success: false, message: 'Active group not found.' };
+    if (group.leaderUid === id) return { success: true, status: 'OWNED' };
+    readGroupAssignments_();
+    var table = readSheet_('GroupAssignments');
+    if (!table) return { success: false, message: 'Supervision is not configured yet.' };
+    var index = table.rows.findIndex(function (r) { return String(r[0]).trim() === id && String(r[1]).trim() === groupId; });
+    if (body.type === 'requestGroupRemoval') {
+      if (index < 0) return { success: false, message: 'No supervision request found.' };
+      // Removal of approved access is a request too, not an unauthenticated revocation.
+      table.sheet.getRange(index + 2, 5).setValue(new Date());
+      SpreadsheetApp.flush();
+      return { success: true, status: 'REMOVAL_REQUESTED' };
+    }
+    if (index >= 0) return { success: true, status: String(table.rows[index][2]).trim().toUpperCase() };
+    table.sheet.appendRow([id, groupId, 'PENDING', new Date(), '']);
+    SpreadsheetApp.flush();
+    return { success: true, status: 'PENDING' };
+  } finally { lock.releaseLock(); }
+}
+
+function handleGetHubDashboard_(uid) {
+  var id = String(uid || '').trim().toUpperCase();
+  var table = readSheet_('Leaders');
+  if (!table) return { success: false, message: 'Leader not found.' };
+  var leaders = mapLeaders_(table);
+  var viewer = leaders.find(function (l) { return l.uid === id; });
+  if (!viewer) return { success: false, message: 'Leader not found.' };
+  // Fail clearly if setup has not happened; do not turn a deployment failure into an empty group list.
+  if (!readSheet_('GroupAssignments')) return { success: false, message: 'Supervision setup is not complete.' };
+  var groups = mapGroups_(readSheet_('Groups'));
+  var links = readGroupAssignments_();
+  var network = presentNetwork_(id, leaders, groups, links);
+  var listed = presentLeaderGroups_(id, leaders, groups, links);
+  if (!listed.success) return listed;
+  var requests = links.filter(function (link) { return link.supervisorUid === id; });
+  return { success: true, supervisionVersion: 1, role: listed.role,
+    directGroups: network.directGroups, partnerPastors: network.subordinates,
+    groups: listed.groups, requests: requests };
+}
+
+// Wire into existing dispatchers (retain every other case):
+// doGet case 'getHubDashboard': return jsonResponse_(handleGetHubDashboard_(params.uid));
+// doPost case 'requestGroupAssignment':
+// doPost case 'requestGroupRemoval': return jsonResponse_(handleGroupAssignmentRequest_(body));

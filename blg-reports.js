@@ -387,7 +387,8 @@
         name: group.name || '',
         city: group.city || '',
         country: group.country || '',
-        leaderUID: viewerUid,
+        leaderUID: group.leaderUid || viewerUid,
+        ...(group.leaderName ? {leaderName: group.leaderName} : {}),
         checkinsThisWeek: finiteNumber(group.checkinsThisWeek)
       });
     }
@@ -413,7 +414,8 @@
             name: group.name || '',
             city: group.city || '',
             country: group.country || '',
-            leaderUID: uid,
+            leaderUID: group.leaderUid || uid,
+            ...(group.leaderName ? {leaderName: group.leaderName} : {}),
             checkinsThisWeek: finiteNumber(group.checkinsThisWeek)
           };
         })
@@ -470,7 +472,7 @@
         city: group.city,
         country: group.country,
         leaderUID: group.leaderUID,
-        leaderName: selfName
+        leaderName: group.leaderName || (group.leaderUID === trim(viewer && viewer.uid) ? selfName : group.leaderUID)
       };
     });
     scope.subordinates.forEach(function (pastor) {
@@ -481,8 +483,8 @@
           name: group.name,
           city: group.city,
           country: group.country,
-          leaderUID: pastor.uid,
-          leaderName: name
+          leaderUID: group.leaderUID || pastor.uid,
+          leaderName: group.leaderName || (group.leaderUID && group.leaderUID !== pastor.uid ? group.leaderUID : name)
         });
       });
     });

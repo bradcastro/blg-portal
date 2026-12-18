@@ -3,7 +3,7 @@
 // as its own file (Checkins.gs). Do not paste it twice.
 //
 // This file expects the helpers already added from apps-script-additions.js:
-//   readSheet_, mapLeaders_, mapGroups_, groupsAuthorizedForLeader_, isLeaderUid_
+//   readSheet_, mapLeaders_, mapGroups_, groupsAuthorizedForLeader_, isLeaderUid_, readGroupAssignments_
 // Deploy a new web-app version after wiring the branches below. The web app
 // URL stays the same. GitHub Pages does not update this script.
 //
@@ -219,7 +219,7 @@ function validateCheckinItem_(record, todayIso) {
   return '';
 }
 
-function presentLeaderGroups_(viewerUid, leaders, groups) {
+function presentLeaderGroups_(viewerUid, leaders, groups, assignments) {
   var id = canonicalUid_(viewerUid);
   var list = leaders || [];
   var viewer = null;
@@ -234,7 +234,7 @@ function presentLeaderGroups_(viewerUid, leaders, groups) {
     var leaderId = String(list[n].uid || '').trim();
     names[leaderId] = String((list[n].first || '') + ' ' + (list[n].last || '')).replace(/\s+/g, ' ').trim();
   }
-  var allowed = groupsAuthorizedForLeader_(id, list, groups || []);
+  var allowed = groupsAuthorizedForLeader_(id, list, groups || [], assignments);
   var out = [];
   for (var g = 0; g < allowed.length; g++) {
     var group = allowed[g];
@@ -265,7 +265,7 @@ function loadAllowedGroupIds_(leaderUid) {
   }
   var leadersTable = readSheet_('Leaders');
   if (!leadersTable) return { ok: false, message: 'Leader not found' };
-  var presented = presentLeaderGroups_(leaderUid, mapLeaders_(leadersTable), mapGroups_(readSheet_('Groups')));
+  var presented = presentLeaderGroups_(leaderUid, mapLeaders_(leadersTable), mapGroups_(readSheet_('Groups')), readGroupAssignments_());
   if (!presented.success) return { ok: false, message: presented.message || 'Leader not found' };
   var allowed = {};
   for (var i = 0; i < presented.groups.length; i++) allowed[presented.groups[i].uid] = true;
@@ -394,7 +394,7 @@ function handleGetLeaderGroups_(uid) {
   if (typeof readSheet_ !== 'function') return { success: false, message: 'Leader not found' };
   var leadersTable = readSheet_('Leaders');
   if (!leadersTable) return { success: false, message: 'Leader not found' };
-  return presentLeaderGroups_(uid, mapLeaders_(leadersTable), mapGroups_(readSheet_('Groups')));
+  return presentLeaderGroups_(uid, mapLeaders_(leadersTable), mapGroups_(readSheet_('Groups')), readGroupAssignments_());
 }
 
 if (typeof module === 'object' && module.exports) {
