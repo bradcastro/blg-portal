@@ -289,7 +289,7 @@
   <div class="entry-card">
     <div class="entry-icon">🌍</div>
     <h1>Leader Portal</h1>
-    <p>Enter your BLG Leader ID to manage your network, submit check-ins, and run reports. Previously saved group and pastor links on this browser are automatically sent to BLG for review.</p>
+    <p>Enter your BLG Leader ID to manage your network, submit check-ins, and run reports. If this browser has saved relationships, you can confirm and restore them to the BLG registry.</p>
     <div class="blg-field">
       <label for="entry-suffix">Your BLG Leader ID</label>
       <div class="blg-input-wrap" id="entry-wrap">
@@ -455,6 +455,7 @@
   </div>
 
   <div class="info-banner" id="recovery-status" role="status" aria-live="polite" style="display:none"></div>
+  <button type="button" class="btn btn-outline btn-sm" id="retry-recovery" style="display:none;margin-bottom:12px" onclick="syncDeviceRecovery()">Review saved relationships</button>
   <!-- Stats -->
   <div class="stats-row">
     <div class="stat-card"><div class="stat-num" id="stat-pps">—</div><div class="stat-label">Partner Pastors</div></div>
@@ -504,10 +505,10 @@
   <div id="hp-view" style="display:none">
     <div class="section-heading">
       <h3>My Partner Pastors</h3>
-      <button class="btn btn-navy btn-sm" onclick="openAddPPModal()">Find Partner Pastor</button>
+      <button class="btn btn-navy btn-sm" onclick="openAddPPModal()">Add Partner Pastor</button>
     </div>
     <div class="info-banner" id="hp-cloud-note" style="display:none">
-      ℹ <span><strong>Cloud registry.</strong> Partner Pastors link themselves using your Hub Pastor ID. A group can appear under multiple pastors, but counts only once in the network total.</span>
+      ℹ <span><strong>Cloud registry.</strong> Confirm Partner Pastors you oversee. A group can appear under multiple pastors, but counts only once in the network total.</span>
     </div>
     <div id="saved-partner-list" class="info-banner" style="display:none"></div>
     <div id="pp-list" class="pp-list">
@@ -522,7 +523,7 @@
       <button class="btn btn-navy btn-sm" onclick="openAddGroupModal()">+ Add Group</button>
     </div>
     <div class="info-banner" id="pp-cloud-note" style="display:none">
-      ℹ <span><strong>Cloud registry.</strong> Group supervision requests require BLG approval; ownership stays with the existing leader.</span>
+      ℹ <span><strong>Cloud registry.</strong> Confirm the groups you supervise. Ownership stays with the existing leader.</span>
     </div>
     <button class="btn btn-outline btn-sm" id="sync-saved-groups" style="display:none;margin-bottom:12px" onclick="syncSavedGroups()">Request sync of saved groups</button>
     <div id="group-requests" class="group-list"></div>
@@ -660,7 +661,7 @@
   <div class="modal">
     <button class="modal-close" onclick="closeModal('add-group-modal')">✕</button>
     <div class="modal-title">Add BLG Group</div>
-    <div class="modal-sub">Enter a BLG Group ID to request supervision. The existing leader retains ownership. BLG approves the request before reporting is enabled.</div>
+    <div class="modal-sub">Enter a BLG Group ID and confirm you supervise it. The existing leader retains ownership.</div>
     <div class="blg-field">
       <label for="ag-suffix">BLG Group ID</label>
       <div class="blg-input-wrap" id="ag-wrap">
@@ -689,7 +690,7 @@
   <div class="modal">
     <button class="modal-close" onclick="closeModal('add-pp-modal')">✕</button>
     <div class="modal-title">Add Partner Pastor</div>
-    <div class="modal-sub">Find a Partner Pastor's BLG Leader ID. They must use Change Hub Pastor in their own portal to confirm their registry relationship.</div>
+    <div class="modal-sub">Enter the Partner Pastor's BLG Leader ID and confirm the relationship. An existing different Hub Pastor will not be overwritten.</div>
     <div class="blg-field">
       <label for="app-suffix">Partner Pastor BLG ID</label>
       <div class="blg-input-wrap" id="app-wrap">
@@ -708,7 +709,7 @@
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal('add-pp-modal')">Cancel</button>
-      <button class="btn btn-primary" id="app-confirm-btn" onclick="confirmAddPP()" disabled>Show linking instructions</button>
+      <button class="btn btn-primary" id="app-confirm-btn" onclick="confirmAddPP()" disabled>Add Partner Pastor</button>
     </div>
   </div>
 </div>
@@ -1038,6 +1039,7 @@ function signOut() {
   cloudLoadToken++;
   recoverySession = null;
   document.getElementById('recovery-status').style.display = 'none';
+  document.getElementById('retry-recovery').style.display = 'none';
   cloudDashboard = null;
   serverGroups = [];
   batchEdits = {};
@@ -1235,7 +1237,7 @@ function renderHPView() {
   const savedPartners = (Array.isArray(localData.partnerPastors) ? localData.partnerPastors : []).filter(p => p && p.uid).map(p => { const current = pps.find(row => row.uid === p.uid); const missing = (Array.isArray(p.groups) ? p.groups : []).filter(g => g && g.uid && (!current || !current.groups.some(row => row.uid === BLGCheckin.canonicalUid(g.uid)))); return {uid:p.uid, unlinked:!current, missing}; }).filter(p => p.unlinked || p.missing.length);
   const savedNote = document.getElementById('saved-partner-list');
   savedNote.style.display = savedPartners.length ? '' : 'none';
-  savedNote.textContent = savedPartners.length ? 'Previously saved on this device; missing links are submitted for BLG review: ' + savedPartners.map(p => p.uid + (p.unlinked ? ' (Hub link missing)' : '') + (p.missing.length ? ' — groups: ' + p.missing.map(g => gid(g.uid)).join(', ') : '')).join('; ') : '';
+  savedNote.textContent = savedPartners.length ? 'Previously saved on this device; confirm missing links to restore them: ' + savedPartners.map(p => p.uid + (p.unlinked ? ' (Hub link missing)' : '') + (p.missing.length ? ' — groups: ' + p.missing.map(g => gid(g.uid)).join(', ') : '')).join('; ') : '';
   const renderGroup = g => '<div class="group-row"><div class="group-info"><div class="g-name">' +
     htmlEscape(g.name || g.uid) + '</div><div class="g-meta">' + htmlEscape(gid(g.uid)) +
     '</div></div><button class="btn btn-outline btn-xs" data-group-checkin="' + htmlEscape(g.uid) + '">Check In</button></div>';
@@ -1333,29 +1335,58 @@ async function syncDeviceRecovery() {
   const owner = session, uid = owner.uid;
   if (recoverySession === owner) return;
   recoverySession = owner;
-  const status = document.getElementById('recovery-status');
+  const status = document.getElementById('recovery-status'), retry = document.getElementById('retry-recovery');
   const current = () => session === owner;
   const candidates = deviceRecoveryCandidates(uid,localData);
+  const order = {ROLE:0,HUB:1,GROUP:2};
+  candidates.sort((a,b)=>order[a.kind]-order[b.kind]);
   status.style.display = candidates.length ? 'flex' : 'none';
-  status.textContent = 'Checking previously saved relationships… You can report attendance now.';
-  let created = 0, existing = 0, invalid = 0;
+  retry.style.display = 'none';
+  status.textContent = 'Checking previously saved relationships…';
+  let pending = [], applied = 0, blocked = 0, invalid = 0;
+  const send = async (batch,confirmed) => {
+    const r = await apiPost({type:'requestGroupAssignment',recoveryVersion:2,supervisorUid:uid,candidates:batch,confirmed});
+    if (!r || !r.success || r.recoveryVersion !== 2) throw new Error('Recovery not confirmed');
+    return r;
+  };
   try {
     for (let i = 0; i < Math.max(1,candidates.length); i += 100) {
       if (!current()) return;
-      const r = await apiPost({type:'requestGroupAssignment',recoveryVersion:1,supervisorUid:uid,candidates:candidates.slice(i,i+100)});
-      if (!r || !r.success || r.recoveryVersion !== 1) throw new Error('Recovery not confirmed');
-      created += Number(r.created)||0; existing += Number(r.existing)||0; invalid += Number(r.invalid)||0;
+      const r = await send(candidates.slice(i,i+100),false);
+      pending.push(...r.preview);
+      blocked += Number(r.blocked)||0;
+      invalid += Number(r.invalid)||0;
     }
     if (!current()) return;
-    status.style.display = created || existing || invalid ? 'flex' : 'none';
-    status.textContent = (created ? created + ' saved relationship(s) submitted for BLG review. ' : '') +
-      (existing ? existing + ' previously submitted relationship(s) already on file. ' : '') +
-      (invalid ? invalid + ' record(s) could not be verified. ' : '') +
-      'Your saved records are preserved; confirmed groups are unchanged.';
+    if (pending.length) {
+      const description = pending.map(c=>c.kind==='GROUP' ? c.subject+' oversees '+gid(c.target) : c.kind==='HUB' ? c.subject+' reports to '+c.target : c.subject+' role: '+c.target).join('\n');
+      if (!confirm('We found '+pending.length+' saved relationship(s). Are you sure these are correct?\n\n'+description+'\n\nExisting conflicting records and group ownership will not change.')) {
+        status.style.display = 'flex'; status.textContent = 'Saved relationships are kept on this device. You can restore them later.';
+        retry.style.display = ''; return;
+      }
+      for (let i = 0; i < pending.length; i += 100) {
+        if (!current()) return;
+        const r = await send(pending.slice(i,i+100),true);
+        applied += Number(r.applied)||0; blocked += Number(r.blocked)||0; invalid += Number(r.invalid)||0;
+      }
+    }
+    if (!current()) return;
+    status.style.display = applied || blocked || invalid ? 'flex' : 'none';
+    status.textContent = (applied ? applied + ' saved relationship(s) restored. ' : '') +
+      (blocked || invalid ? (blocked+invalid) + ' conflicting or unavailable record(s) left unchanged. ' : '') +
+      'Your saved records are preserved.';
+    if (applied) {
+      const fresh = await apiGet({type:'lookupLeader',uid});
+      if (current() && fresh && fresh.found) {
+        session.role = fresh.role || session.role; session.reportsTo = fresh.reportsTo || '';
+        renderDashboard();
+      } else if (current()) await loadBatchGroups();
+    }
   } catch (e) {
     if (current()) {
       status.style.display = 'flex';
       status.textContent = 'Saved data is still on this device. Recovery will retry when you reconnect or sign in again.';
+      retry.style.display = '';
     }
   } finally {
     if (recoverySession === owner) recoverySession = null;
@@ -1452,13 +1483,15 @@ async function confirmAddGroup() {
   const uid = session.uid;
   const group = verifiedGroup;
   if (serverGroups.some(g => g.uid === group.uid)) { showToast('That group is already in your registry list.'); return; }
+  if (!confirm('Are you sure you supervise '+(group.name || gid(group.uid))+'? Group ownership will not change.')) return;
   const button = document.getElementById('ag-confirm-btn');
   cloudBusy = true; button.disabled = true;
   try {
-    const status = await requestSupervision(uid, group.uid);
+    const r = await apiPost({type:'requestGroupAssignment',recoveryVersion:2,supervisorUid:uid,candidates:[{kind:'GROUP',subject:uid,target:group.uid}],confirmed:true});
+    if (!r || !r.success || r.recoveryVersion !== 2 || (!r.applied && !r.matching)) throw new Error('This group could not be linked. Existing records are unchanged.');
     if (session && session.uid === uid) {
       closeModal('add-group-modal');
-      showToast(status === 'PENDING' ? 'Supervision requested. BLG approval is pending.' : 'Registry status: ' + status, 'success');
+      showToast('Group linked to your account.', 'success');
       await loadBatchGroups();
     }
   } catch(e) { showToast(e.message, 'error'); }
@@ -1510,12 +1543,18 @@ async function lookupPP(uid) {
   } catch(e) { document.getElementById('app-icon').innerHTML = ''; showToast('Connection error.', 'error'); }
 }
 
-function confirmAddPP() {
-  if (!verifiedPP || !session) return;
-  const partner = verifiedPP.uid;
-  const hub = session.uid;
-  closeModal('add-pp-modal');
-  alert('Ask ' + partner + ' to open their BLG portal, choose Change Hub Pastor, and enter ' + hub + '. Once saved, the registry will list them in your network.');
+async function confirmAddPP() {
+  if (!verifiedPP || !session || cloudBusy) return;
+  const owner = session, partner = verifiedPP.uid, hub = owner.uid;
+  if (partner === hub) { showToast('Choose a different leader.', 'error'); return; }
+  if (!confirm('Are you sure '+partner+' is a Partner Pastor in your network?')) return;
+  const button = document.getElementById('app-confirm-btn'); button.disabled = true; cloudBusy = true;
+  try {
+    const r = await apiPost({type:'requestGroupAssignment',recoveryVersion:2,supervisorUid:hub,candidates:[{kind:'HUB',subject:partner,target:hub}],confirmed:true});
+    if (!r || !r.success || r.recoveryVersion !== 2 || (!r.applied && !r.matching)) throw new Error('Partner could not be linked. Existing relationships are unchanged.');
+    if (session === owner) {closeModal('add-pp-modal');showToast('Partner Pastor linked.', 'success');await loadBatchGroups();}
+  } catch(e) {if(session === owner)showToast(e.message,'error');}
+  finally {button.disabled=false;cloudBusy=false;}
 }
 
 // ── Assign Hub Pastor (PP) ────────────────────────────────────────
