@@ -503,13 +503,14 @@
   <div id="hp-view" style="display:none">
     <div class="section-heading">
       <h3>My Partner Pastors</h3>
-      <button class="btn btn-navy btn-sm" onclick="showToast('Ask the Partner Pastor to link your Hub Pastor ID in their portal.')">+ Add Partner Pastor</button>
+      <button class="btn btn-navy btn-sm" onclick="openAddPPModal()">Find Partner Pastor</button>
     </div>
     <div class="info-banner" id="hp-cloud-note" style="display:none">
-      ℹ <span><strong>Cloud sync pending.</strong> Partner Pastors must link themselves to your Hub Pastor ID. The dashboard shows confirmed registry relationships.</span>
+      ℹ <span><strong>Cloud registry.</strong> Partner Pastors link themselves using your Hub Pastor ID. A group can appear under multiple pastors, but counts only once in the network total.</span>
     </div>
+    <div id="saved-partner-list" class="info-banner" style="display:none"></div>
     <div id="pp-list" class="pp-list">
-      <div class="empty-state"><p>No Partner Pastors yet. Click + Add Partner Pastor to add one.</p></div>
+      <div class="empty-state"><p>No Partner Pastors linked in the registry yet.</p></div>
     </div>
   </div>
 
@@ -520,7 +521,7 @@
       <button class="btn btn-navy btn-sm" onclick="openAddGroupModal()">+ Add Group</button>
     </div>
     <div class="info-banner" id="pp-cloud-note" style="display:none">
-      ℹ <span><strong>Cloud sync pending.</strong> Group supervision requests require BLG approval; ownership stays with the existing leader.</span>
+      ℹ <span><strong>Cloud registry.</strong> Group supervision requests require BLG approval; ownership stays with the existing leader.</span>
     </div>
     <button class="btn btn-outline btn-sm" id="sync-saved-groups" style="display:none;margin-bottom:12px" onclick="syncSavedGroups()">Request sync of saved groups</button>
     <div id="group-requests" class="group-list"></div>
@@ -687,7 +688,7 @@
   <div class="modal">
     <button class="modal-close" onclick="closeModal('add-pp-modal')">✕</button>
     <div class="modal-title">Add Partner Pastor</div>
-    <div class="modal-sub">Enter a Partner Pastor's BLG Leader ID to add them to your network.</div>
+    <div class="modal-sub">Find a Partner Pastor's BLG Leader ID. They must use Change Hub Pastor in their own portal to confirm their registry relationship.</div>
     <div class="blg-field">
       <label for="app-suffix">Partner Pastor BLG ID</label>
       <div class="blg-input-wrap" id="app-wrap">
@@ -706,7 +707,7 @@
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal('add-pp-modal')">Cancel</button>
-      <button class="btn btn-primary" id="app-confirm-btn" onclick="confirmAddPP()" disabled>Add Partner Pastor</button>
+      <button class="btn btn-primary" id="app-confirm-btn" onclick="confirmAddPP()" disabled>Show linking instructions</button>
     </div>
   </div>
 </div>
@@ -1000,31 +1001,34 @@ async function lookupEntryHP(uid) {
   } catch(e) { document.getElementById('ehp-icon').innerHTML = ''; showToast('Connection error.', 'error'); }
 }
 
-function enterPortal() {
+async function enterPortal() {
   if (!session) return;
-  localData = loadLocal(session.uid);
-
-  // Apply role chosen at login
-  if (entryRole) {
-    session.role = entryRole;
-    localData.role = entryRole;
-    apiPost({ type: 'setRole', uid: session.uid, role: entryRole }).catch(() => {});
-  }
-  if (!session.role && localData.role) session.role = localData.role;
-
-  // Apply Hub Pastor chosen at login
-  if (entryHP) {
-    localData.hubPastor = entryHP;
-    localData.reportsTo = entryHP.uid;
-    session.reportsTo = entryHP.uid;
-    apiPost({ type: 'assignReportsTo', leaderUID: session.uid, supervisorUID: entryHP.uid }).catch(() => {});
-  }
-  if (!session.reportsTo && localData.reportsTo) session.reportsTo = localData.reportsTo;
-
-  saveLocal(session.uid, localData);
-  document.getElementById('entry-screen').style.display  = 'none';
-  document.getElementById('dashboard-screen').style.display = 'block';
-  renderDashboard();
+  const uid = session.uid;
+  const selectedRole = entryRole;
+  const selectedHub = entryHP;
+  localData = loadLocal(uid);
+  const button = document.getElementById('enter-btn');
+  button.disabled = true;
+  try {
+    if (selectedRole) {
+      const result = await apiPost({ type: 'setRole', uid, role: selectedRole });
+      if (!result || !result.success) throw new Error(result && (result.message || result.error) || 'Role not saved.');
+      if (!session || session.uid !== uid) return;
+      session.role = selectedRole; localData.role = selectedRole;
+    }
+    if (selectedHub) {
+      if (selectedHub.uid === uid) throw new Error('Choose a different Hub Pastor.');
+      const result = await apiPost({ type: 'assignReportsTo', leaderUID: uid, supervisorUID: selectedHub.uid });
+      if (!result || !result.success) throw new Error(result && (result.message || result.error) || 'Hub Pastor not saved.');
+      if (!session || session.uid !== uid) return;
+      localData.hubPastor = selectedHub; localData.reportsTo = selectedHub.uid; session.reportsTo = selectedHub.uid;
+    }
+    saveLocal(uid, localData);
+    document.getElementById('entry-screen').style.display = 'none';
+    document.getElementById('dashboard-screen').style.display = 'block';
+    renderDashboard();
+  } catch(e) { showToast('Registry setup not completed: ' + e.message, 'error'); }
+  finally { if (session && session.uid === uid) button.disabled = false; }
 }
 
 function signOut() {
@@ -1203,8 +1207,8 @@ function renderDashboard() {
 function renderHPAssignSection() {
   const hpDisplay = document.getElementById('current-hp-display');
   const hp = localData.hubPastor;
-  if (hp) {
-    hpDisplay.innerHTML = `<div class="current-hp-tag">🔗 ${hp.first} ${hp.last} (${hp.uid})</div><br>`;
+  if (hp && hp.uid === session.reportsTo) {
+    hpDisplay.innerHTML = `<div class="current-hp-tag">🔗 ${htmlEscape(hp.first || '')} ${htmlEscape(hp.last || '')} (${htmlEscape(hp.uid)})</div><br>`;
   } else if (session.reportsTo) {
     hpDisplay.innerHTML = `<div class="current-hp-tag">🔗 ${session.reportsTo}</div><br>`;
   } else {
@@ -1222,6 +1226,10 @@ function renderHPView() {
   document.getElementById('hp-cloud-note').style.display = 'block';
   const container = document.getElementById('pp-list');
   if (!cloudDashboard) { container.textContent = 'Waiting for registry…'; return; }
+  const savedPartners = (Array.isArray(localData.partnerPastors) ? localData.partnerPastors : []).filter(p => p && p.uid).map(p => { const current = pps.find(row => row.uid === p.uid); const missing = (Array.isArray(p.groups) ? p.groups : []).filter(g => g && g.uid && (!current || !current.groups.some(row => row.uid === BLGCheckin.canonicalUid(g.uid)))); return {uid:p.uid, unlinked:!current, missing}; }).filter(p => p.unlinked || p.missing.length);
+  const savedNote = document.getElementById('saved-partner-list');
+  savedNote.style.display = savedPartners.length ? '' : 'none';
+  savedNote.textContent = savedPartners.length ? 'Previously saved on this device; ask these pastors to link to your Hub ID or contact BLG to reconcile: ' + savedPartners.map(p => p.uid + (p.unlinked ? ' (Hub link missing)' : '') + (p.missing.length ? ' — groups: ' + p.missing.map(g => gid(g.uid)).join(', ') : '')).join('; ') : '';
   const renderGroup = g => '<div class="group-row"><div class="group-info"><div class="g-name">' +
     htmlEscape(g.name || g.uid) + '</div><div class="g-meta">' + htmlEscape(gid(g.uid)) +
     '</div></div><button class="btn btn-outline btn-xs" data-group-checkin="' + htmlEscape(g.uid) + '">Check In</button></div>';
@@ -1314,14 +1322,19 @@ async function removeGroup(uid) {
 }
 
 // ── Role setup ────────────────────────────────────────────────────
-function setRole(role) {
-  session.role = role;
-  localData.role = role;
-  saveLocal(session.uid, localData);
-  closeModal('role-modal');
-  renderDashboard();
-  showToast('Role set to ' + role + '.', 'success');
-  apiPost({ type: 'setRole', uid: session.uid, role }).catch(() => {});
+async function setRole(role) {
+  if (!session) return;
+  const uid = session.uid;
+  try {
+    const response = await apiPost({ type: 'setRole', uid, role });
+    if (!response || !response.success) throw new Error(response && (response.message || response.error) || 'Role was not saved.');
+    if (!session || session.uid !== uid) return;
+    session.role = role; localData.role = role;
+    saveLocal(uid, localData);
+    closeModal('role-modal');
+    renderDashboard();
+    showToast('Role saved to registry: ' + role + '.', 'success');
+  } catch(e) { showToast('Role change failed: ' + e.message, 'error'); }
 }
 
 function elevateToHubPastor() {
@@ -1447,20 +1460,11 @@ async function lookupPP(uid) {
 }
 
 function confirmAddPP() {
-  if (!verifiedPP) return;
-  localData.partnerPastors = localData.partnerPastors || [];
-  if (localData.partnerPastors.find(p => p.uid === verifiedPP.uid)) {
-    showToast('That leader is already in your network.', 'error');
-    return;
-  }
-  // Also pull in any groups they have locally stored
-  const ppData = loadLocal(verifiedPP.uid);
-  if (ppData.groups) verifiedPP.groups = ppData.groups;
-  localData.partnerPastors.push(verifiedPP);
-  saveLocal(session.uid, localData);
+  if (!verifiedPP || !session) return;
+  const partner = verifiedPP.uid;
+  const hub = session.uid;
   closeModal('add-pp-modal');
-  renderHPView();
-  showToast('Partner Pastor added!', 'success');
+  alert('Ask ' + partner + ' to open their BLG portal, choose Change Hub Pastor, and enter ' + hub + '. Once saved, the registry will list them in your network.');
 }
 
 // ── Assign Hub Pastor (PP) ────────────────────────────────────────
@@ -1508,17 +1512,27 @@ async function lookupHP(uid) {
   } catch(e) { document.getElementById('ahp-icon').innerHTML = ''; showToast('Connection error.', 'error'); }
 }
 
-function confirmAssignHP() {
-  if (!verifiedHP) return;
-  localData.hubPastor = verifiedHP;
-  localData.reportsTo = verifiedHP.uid;
-  session.reportsTo = verifiedHP.uid;
-  saveLocal(session.uid, localData);
-  closeModal('assign-hp-modal');
-  renderHPAssignSection();
-  if (session.role === 'Partner Pastor') renderPPView();
-  showToast('Hub Pastor assigned!', 'success');
-  apiPost({ type: 'assignReportsTo', leaderUID: session.uid, supervisorUID: verifiedHP.uid }).catch(() => {});
+async function confirmAssignHP() {
+  if (!verifiedHP || !session) return;
+  const uid = session.uid;
+  const hp = verifiedHP;
+  if (uid === hp.uid) { showToast('Choose a different Hub Pastor.', 'error'); return; }
+  const button = document.getElementById('ahp-confirm-btn');
+  button.disabled = true;
+  try {
+    const response = await apiPost({ type: 'assignReportsTo', leaderUID: uid, supervisorUID: hp.uid });
+    if (!response || !response.success) throw new Error(response && (response.message || response.error) || 'Registry did not save the assignment.');
+    if (!session || session.uid !== uid) return;
+    localData.hubPastor = hp;
+    localData.reportsTo = hp.uid;
+    session.reportsTo = hp.uid;
+    saveLocal(uid, localData);
+    closeModal('assign-hp-modal');
+    renderHPAssignSection();
+    showToast('Hub Pastor assigned in the registry!', 'success');
+    await loadBatchGroups();
+  } catch (e) { showToast('Hub assignment not saved: ' + e.message, 'error'); }
+  finally { button.disabled = false; }
 }
 
 // ── Check-in ──────────────────────────────────────────────────────
