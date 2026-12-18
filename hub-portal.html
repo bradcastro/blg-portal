@@ -289,7 +289,7 @@
   <div class="entry-card">
     <div class="entry-icon">🌍</div>
     <h1>Leader Portal</h1>
-    <p>Enter your BLG Leader ID to manage your network, submit check-ins, and run reports.</p>
+    <p>Enter your BLG Leader ID to manage your network, submit check-ins, and run reports. Previously saved group and pastor links on this browser are automatically sent to BLG for review.</p>
     <div class="blg-field">
       <label for="entry-suffix">Your BLG Leader ID</label>
       <div class="blg-input-wrap" id="entry-wrap">
@@ -454,6 +454,7 @@
     </div>
   </div>
 
+  <div class="info-banner" id="recovery-status" role="status" aria-live="polite" style="display:none"></div>
   <!-- Stats -->
   <div class="stats-row">
     <div class="stat-card"><div class="stat-num" id="stat-pps">—</div><div class="stat-label">Partner Pastors</div></div>
@@ -805,6 +806,7 @@ let serverGroups = [];
 let cloudDashboard = null;
 let cloudLoadToken = 0;
 let cloudBusy = false;
+let recoverySession = null;
 let batchEdits = {};
 let batchPending = [];
 let hubCheckinRequestId = '';
@@ -1027,12 +1029,15 @@ async function enterPortal() {
     document.getElementById('entry-screen').style.display = 'none';
     document.getElementById('dashboard-screen').style.display = 'block';
     renderDashboard();
+    void syncDeviceRecovery();
   } catch(e) { showToast('Registry setup not completed: ' + e.message, 'error'); }
   finally { if (session && session.uid === uid) button.disabled = false; }
 }
 
 function signOut() {
   cloudLoadToken++;
+  recoverySession = null;
+  document.getElementById('recovery-status').style.display = 'none';
   cloudDashboard = null;
   serverGroups = [];
   batchEdits = {};
@@ -1154,6 +1159,7 @@ async function submitGroupLeaderReg() {
       document.getElementById('entry-screen').style.display = 'none';
       document.getElementById('dashboard-screen').style.display = 'block';
       renderDashboard();
+      void syncDeviceRecovery();
     } else {
       showToast(data.message || 'Registration failed.', 'error');
       btn.disabled = false; btn.textContent = 'Create Leader Account →';
@@ -1229,7 +1235,7 @@ function renderHPView() {
   const savedPartners = (Array.isArray(localData.partnerPastors) ? localData.partnerPastors : []).filter(p => p && p.uid).map(p => { const current = pps.find(row => row.uid === p.uid); const missing = (Array.isArray(p.groups) ? p.groups : []).filter(g => g && g.uid && (!current || !current.groups.some(row => row.uid === BLGCheckin.canonicalUid(g.uid)))); return {uid:p.uid, unlinked:!current, missing}; }).filter(p => p.unlinked || p.missing.length);
   const savedNote = document.getElementById('saved-partner-list');
   savedNote.style.display = savedPartners.length ? '' : 'none';
-  savedNote.textContent = savedPartners.length ? 'Previously saved on this device; ask these pastors to link to your Hub ID or contact BLG to reconcile: ' + savedPartners.map(p => p.uid + (p.unlinked ? ' (Hub link missing)' : '') + (p.missing.length ? ' — groups: ' + p.missing.map(g => gid(g.uid)).join(', ') : '')).join('; ') : '';
+  savedNote.textContent = savedPartners.length ? 'Previously saved on this device; missing links are submitted for BLG review: ' + savedPartners.map(p => p.uid + (p.unlinked ? ' (Hub link missing)' : '') + (p.missing.length ? ' — groups: ' + p.missing.map(g => gid(g.uid)).join(', ') : '')).join('; ') : '';
   const renderGroup = g => '<div class="group-row"><div class="group-info"><div class="g-name">' +
     htmlEscape(g.name || g.uid) + '</div><div class="g-meta">' + htmlEscape(gid(g.uid)) +
     '</div></div><button class="btn btn-outline btn-xs" data-group-checkin="' + htmlEscape(g.uid) + '">Check In</button></div>';
@@ -1269,7 +1275,7 @@ function renderPPView() {
     !requests.some(link => link.groupUid === BLGCheckin.canonicalUid(g.uid)));
   const sync = document.getElementById('sync-saved-groups');
   sync.style.display = cloudDashboard && missing.length ? '' : 'none';
-  sync.textContent = 'Request sync of ' + missing.length + ' saved group(s)';
+  sync.textContent = 'Retry recovery of saved groups';
   sync.disabled = cloudBusy;
   const req = document.getElementById('group-requests');
   req.innerHTML = requests.filter(link => link.status !== 'APPROVED' || link.removalRequested).map(link =>
@@ -1292,25 +1298,70 @@ async function requestSupervision(uid, groupUid, type) {
   return data.status;
 }
 
-async function syncSavedGroups() {
-  if (!session || !cloudDashboard || cloudBusy) return;
-  const uid = session.uid;
-  const saved = (localData.groups || []).filter(g => !serverGroups.some(row => row.uid === BLGCheckin.canonicalUid(g.uid)) &&
-    !cloudDashboard.requests.some(link => link.groupUid === BLGCheckin.canonicalUid(g.uid)));
-  if (!saved.length || !confirm('Send ' + saved.length + ' saved group(s) to BLG for supervision approval? Ownership will not change.')) return;
-  cloudBusy = true; renderPPView();
-  let sent = 0;
-  for (const group of saved) {
-    if (!session || session.uid !== uid) break;
-    try { await requestSupervision(uid, BLGCheckin.canonicalUid(group.uid)); sent++; }
-    catch(e) { console.warn('Group request not saved', e); }
-  }
-  cloudBusy = false;
-  if (session && session.uid === uid) {
-    showToast(sent + ' of ' + saved.length + ' requests received. Original saved list is preserved.', sent === saved.length ? 'success' : 'error');
-    await loadBatchGroups();
+// Extract only explicit relationship IDs from the signed-in leader's own cache.
+function deviceRecoveryCandidates(uid, saved) {
+  if (!saved || typeof saved !== 'object') return [];
+  const id = (value, group) => {
+    if (value && typeof value === 'object') value = value.uid || value.groupUid || value.groupUID || value.leaderUid;
+    if (typeof value !== 'string') return '';
+    let result = value.trim().toUpperCase();
+    if (group) result = result.replace(/^GRP-/, 'BLG-');
+    return /^BLG-\d{5}$/.test(result) ? result : '';
+  };
+  uid = id(uid);
+  if (!uid) return [];
+  const result = [], seen = new Set();
+  const add = (kind, subject, target) => {
+    if (!subject || !target || (kind === 'HUB' && subject === target)) return;
+    const key = [kind,subject,target].join('|');
+    if (!seen.has(key)) { seen.add(key); result.push({kind,subject,target}); }
+  };
+  const array = v => Array.isArray(v) ? v : [];
+  if (saved.role === 'Hub Pastor' || saved.role === 'Partner Pastor') add('ROLE',uid,saved.role);
+  [saved.hubPastor,saved.reportsTo].forEach(hub => add('HUB',uid,id(hub)));
+  array(saved.groups).concat(array(saved.directGroups)).forEach(g => add('GROUP',uid,id(g,true)));
+  array(saved.partnerPastors).forEach(p => {
+    const partner = id(p);
+    if (!partner || partner === uid) return;
+    add('HUB',partner,uid);
+    array(p && p.groups).forEach(g => add('GROUP',partner,id(g,true)));
+  });
+  return result;
+}
+async function syncDeviceRecovery() {
+  if (!session || BLGCheckin.demoFromLocation()) return;
+  const owner = session, uid = owner.uid;
+  if (recoverySession === owner) return;
+  recoverySession = owner;
+  const status = document.getElementById('recovery-status');
+  const current = () => session === owner;
+  const candidates = deviceRecoveryCandidates(uid,localData);
+  status.style.display = candidates.length ? 'flex' : 'none';
+  status.textContent = 'Checking previously saved relationships… You can report attendance now.';
+  let created = 0, existing = 0, invalid = 0;
+  try {
+    for (let i = 0; i < Math.max(1,candidates.length); i += 100) {
+      if (!current()) return;
+      const r = await apiPost({type:'requestGroupAssignment',recoveryVersion:1,supervisorUid:uid,candidates:candidates.slice(i,i+100)});
+      if (!r || !r.success || r.recoveryVersion !== 1) throw new Error('Recovery not confirmed');
+      created += Number(r.created)||0; existing += Number(r.existing)||0; invalid += Number(r.invalid)||0;
+    }
+    if (!current()) return;
+    status.style.display = created || existing || invalid ? 'flex' : 'none';
+    status.textContent = (created ? created + ' saved relationship(s) submitted for BLG review. ' : '') +
+      (existing ? existing + ' previously submitted relationship(s) already on file. ' : '') +
+      (invalid ? invalid + ' record(s) could not be verified. ' : '') +
+      'Your saved records are preserved; confirmed groups are unchanged.';
+  } catch (e) {
+    if (current()) {
+      status.style.display = 'flex';
+      status.textContent = 'Saved data is still on this device. Recovery will retry when you reconnect or sign in again.';
+    }
+  } finally {
+    if (recoverySession === owner) recoverySession = null;
   }
 }
+async function syncSavedGroups() { await syncDeviceRecovery(); }
 
 async function removeGroup(uid) {
   if (!session || !confirm('Request removal of this supervision link? The original leader will keep the group.')) return;
@@ -2005,6 +2056,7 @@ async function flushQueue() {
     const outcome = BLGCheckin.interpretCheckinResult(result);
     if (outcome.state === 'saved') continue;
     if (outcome.state === 'queued') { remain.push.apply(remain, queue.slice(i)); break; }
+    remain.push(queue[i]); // Keep rejected historical submissions for manual correction; never silently discard.
   }
   const before = queue.length;
   BLGCheckin.saveQueue(localStorage, remain);
@@ -2036,8 +2088,9 @@ document.getElementById('batch-list').addEventListener('input', function (event)
 });
 capMeetingDates();
 if (BLGCheckin.demoFromLocation()) document.getElementById('demo-banner').style.display = 'block';
-window.addEventListener('online', flushQueue);
-flushQueue();
+window.addEventListener('online', () => { if (!BLGCheckin.demoFromLocation()) { void flushQueue(); void syncDeviceRecovery(); } });
+if (!BLGCheckin.demoFromLocation()) flushQueue();
 </script>
 </body>
 </html>
+
