@@ -606,6 +606,7 @@ function setupGroupAssignments() {
 }
 
 function handleGroupAssignmentRequest_(body) {
+  if (body.type === 'requestGroupAssignment' && body.recoveryVersion === 2) return handleDeviceRecovery_(body);
   var id = String(body.supervisorUid || '').trim().toUpperCase();
   var groupId = String(body.groupUid || '').trim().toUpperCase().replace(/^GRP-/, 'BLG-');
   if (!isLeaderUid_(id) || !isLeaderUid_(groupId)) return { success: false, message: 'Invalid leader or group ID.' };
@@ -660,3 +661,173 @@ function handleGetHubDashboard_(uid) {
 // doGet case 'getHubDashboard': return jsonResponse_(handleGetHubDashboard_(params.uid));
 // doPost case 'requestGroupAssignment':
 // doPost case 'requestGroupRemoval': return jsonResponse_(handleGroupAssignmentRequest_(body));
+
+
+// ── Automatic recovery of device-only relationships ──
+// The browser sends only IDs and role labels, never contact details or attendance.
+// BLG uses trust-based self-confirmation, not authenticated authority.
+// Preview is read-only for relationships; explicit confirmation saves valid links.
+// Run setupRecoveryRegistry once as an editor. RecoveryRequests is an audit log.
+var RECOVERY_HEADERS_ = ['Recovery Key','Reported By','Relationship','Subject UID','Target','Decision','Review Note','Received At','Processed At'];
+var SYNC_HEADERS_ = ['Sync Key','Leader UID','First Sync','Last Sync','Candidates','New Requests','Existing / Matching','Invalid'];
+function recoveryTable_(name, headers) {
+  var table = readSheet_(name);
+  if (!table || headers.some(function(h,i){return table.headers[i] !== h;})) throw new Error('Recovery setup required: ' + name);
+  return table;
+}
+function setupRecoveryRegistry() {
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var ss = registrySpreadsheet_();
+    [['RecoveryRequests',RECOVERY_HEADERS_],['SyncLog',SYNC_HEADERS_]].forEach(function(spec){
+      var sh = ss.getSheetByName(spec[0]);
+      if (!sh) sh = ss.insertSheet(spec[0]);
+      if (!sh.getLastRow()) {
+        sh.getRange(1,1,1,spec[1].length).setValues([spec[1]]).setBackground('#0F1F3D').setFontColor('#F0C96A').setFontWeight('bold');
+        sh.setFrozenRows(1);
+        sh.setColumnWidths(1,spec[1].length,150);
+        if(spec[0] === 'RecoveryRequests') sh.setColumnWidth(7,360);
+      }
+      recoveryTable_(spec[0], spec[1]);
+    });
+    SpreadsheetApp.flush();
+    Logger.log('Recovery registry ready');
+  } finally { lock.releaseLock(); }
+}
+function recoveryUid_(value, group) {
+  var id = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  if(group) id = id.replace(/^GRP-/, 'BLG-');
+  return isLeaderUid_(id) ? id : '';
+}
+function recoveryRole_(v) { return v === 'Partner Pastor' || v === 'Hub Pastor' ? v : ''; }
+function recoveryCandidate_(raw) {
+  if(!raw || typeof raw !== 'object') return null;
+  var kind = raw.kind, subject = recoveryUid_(raw.subject, false), target = '';
+  if(kind === 'GROUP') target = recoveryUid_(raw.target, true);
+  else if(kind === 'HUB') target = recoveryUid_(raw.target, false);
+  else if(kind === 'ROLE') target = recoveryRole_(raw.target);
+  else return null;
+  if(!subject || !target || (kind === 'HUB' && subject === target)) return null;
+  return {kind:kind,subject:subject,target:target,key:[kind,subject,target].join('|')};
+}
+function recoveryAssessment_(c, leaders, groups, links) {
+  var person = leaders.find(function(l){return l.uid === c.subject;});
+  if(!person) return {state:'REVIEW',note:'Subject leader not found'};
+  if(c.kind === 'ROLE') {
+    if(person.role === c.target) return {state:'MATCH',note:'Role already confirmed'};
+    return person.role ? {state:'CONFLICT',note:'Existing role differs; do not overwrite'} : {state:'READY',note:'Role missing'};
+  }
+  if(c.kind === 'HUB') {
+    var hub = leaders.find(function(l){return l.uid === c.target;});
+    if(!hub) return {state:'REVIEW',note:'Hub leader not found'};
+    if(supervisorUid_(person) === c.target) return {state:'MATCH',note:'Hub relationship already present'};
+    if(String(person.reportsTo == null ? '' : person.reportsTo).trim()) return {state:'CONFLICT',note:'Existing supervisor or other cell value differs; do not overwrite'};
+    if(person.role !== 'Partner Pastor' || hub.role !== 'Hub Pastor') return {state:'REVIEW',note:'Confirm Partner and Hub roles first'};
+    var cursor = hub, seen = {};
+    while(cursor && !seen[cursor.uid]) {
+      if(cursor.uid === person.uid) return {state:'CONFLICT',note:'Would create a cycle'};
+      seen[cursor.uid] = true;
+      var next = supervisorUid_(cursor);
+      cursor = leaders.find(function(l){return l.uid === next;});
+    }
+    return {state:'READY',note:'Hub relationship missing'};
+  }
+  var group = groups.find(function(g){return g.uid === c.target;});
+  if(!group || !isGroupActive_(group.active) || String(group.active).trim().toUpperCase() === 'NO') return {state:'REVIEW',note:'Group missing or inactive'};
+  if(group.leaderUid === c.subject) return {state:'MATCH',note:'Group already owned'};
+  var link = links.find(function(l){return l.supervisorUid === c.subject && l.groupUid === c.target;});
+  if(link && (link.removalRequested || ['APPROVED','PENDING'].indexOf(link.status) === -1)) return {state:'CONFLICT',note:'Existing declined or removal-requested assignment; do not overwrite'};
+  if(link && link.status === 'APPROVED') return {state:'MATCH',note:'Supervision already approved'};
+  if(!recoveryRole_(person.role)) return {state:'REVIEW',note:'Confirm pastor role first'};
+  return {state:'READY',note:link ? 'Existing pending assignment' : 'Supervision missing'};
+}
+function applyRecoveredLink_(c, lt, leaders, links) {
+  var person = leaders.find(function(l){return l.uid === c.subject;});
+  var cols = resolveLeaderColumns_(lt.headers);
+  if(c.kind === 'ROLE') {
+    lt.sheet.getRange(person.rowIndex,cols.role+1).setValue(c.target);
+    person.role = c.target;
+  } else if(c.kind === 'HUB') {
+    lt.sheet.getRange(person.rowIndex,cols.reportsTo+1).setValue(c.target);
+    person.reportsTo = c.target;
+  } else {
+    var at = readSheet_('GroupAssignments');
+    if(!at) throw new Error('GroupAssignments missing');
+    var ix = at.rows.findIndex(function(r){return r[0] === c.subject && r[1] === c.target;});
+    if(ix < 0) at.sheet.appendRow([c.subject,c.target,'APPROVED',new Date(),'']);
+    else at.sheet.getRange(ix+2,3).setValue('APPROVED');
+    var old = links.find(function(l){return l.supervisorUid === c.subject && l.groupUid === c.target;});
+    if(old) old.status = 'APPROVED';
+    else links.push({supervisorUid:c.subject,groupUid:c.target,status:'APPROVED',removalRequested:false});
+  }
+  SpreadsheetApp.flush();
+}
+function handleDeviceRecovery_(body) {
+  var reporter = recoveryUid_(body.supervisorUid, false);
+  if(!reporter || !Array.isArray(body.candidates) || body.candidates.length > 100 || typeof body.confirmed !== 'boolean') return {success:false,message:'Invalid recovery batch'};
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var lt = readSheet_('Leaders'), leaders = mapLeaders_(lt);
+    var who = leaders.find(function(l){return l.uid === reporter;});
+    if(!who) return {success:false,message:'Leader not found'};
+    var groups = mapGroups_(readSheet_('Groups')), links = readGroupAssignments_();
+    var requests = recoveryTable_('RecoveryRequests', RECOVERY_HEADERS_), logs = recoveryTable_('SyncLog', SYNC_HEADERS_);
+    var known = new Map(requests.rows.map(function(r,i){return [String(r[0]),{row:r,index:i+2}];}));
+    var now = new Date(), matching = 0, invalid = 0, applied = 0, blocked = 0, created = 0, seen = new Set(), candidates = [], preview = [];
+    body.candidates.forEach(function(raw){
+      var c = recoveryCandidate_(raw);
+      if(!c || (c.kind === 'ROLE' && c.subject !== reporter) || (c.kind === 'HUB' && c.subject !== reporter && c.target !== reporter)) {invalid++; return;}
+      if(seen.has(c.key)) return; seen.add(c.key); candidates.push(c);
+    });
+    var order = {ROLE:0,HUB:1,GROUP:2};
+    candidates.sort(function(a,b){return order[a.kind]-order[b.kind];});
+    candidates.forEach(function(c){
+      var old = known.get(c.key);
+      var a = recoveryAssessment_(c, leaders, groups, links);
+      if(a.state === 'MATCH') {matching++; return;}
+      // A past successful recovery must not resurrect a subsequently removed or changed link.
+      if(old && old.row[5] === 'APPLIED') {blocked++; return;}
+      if(!body.confirmed) {
+        // Prior unresolved records can be retried when their prerequisites change.
+        if(old && old.row[5] === 'BLOCKED' && a.state !== 'READY') {blocked++; return;}
+        preview.push({kind:c.kind,subject:c.subject,target:c.target}); return;
+      }
+      // Nested data may only be applied by the current confirmed Hub of that partner.
+      // A newly confirmed hub link in the same batch is processed first.
+      if(c.subject !== reporter) {
+        var subject = leaders.find(function(l){return l.uid === c.subject;});
+        if(who.role !== 'Hub Pastor' || (c.kind === 'GROUP' && (!subject || supervisorUid_(subject) !== reporter))) {
+          a = {state:'CONFLICT',note:'Reporter is not the confirmed Hub Pastor of this leader'};
+        }
+      }
+      if(old && old.row[5] === 'BLOCKED' && a.state !== 'READY') {blocked++; return;}
+      // Record confirmation before changing authority. Replays remain idempotent.
+      var rowIndex;
+      if(old) rowIndex = old.index;
+      else {
+        rowIndex = requests.sheet.getLastRow()+1;
+        requests.sheet.getRange(rowIndex,1,1,RECOVERY_HEADERS_.length).setValues([[c.key,reporter,c.kind,c.subject,c.target,'CONFIRMED',a.note,now,'']]);
+        created++;
+      }
+      if(a.state === 'READY') {
+        applyRecoveredLink_(c,lt,leaders,links);
+        requests.sheet.getRange(rowIndex,6,1,4).setValues([['APPLIED','Pastor self-confirmed; '+a.note,old ? old.row[7] : now,new Date()]]);
+        applied++;
+      } else {
+        requests.sheet.getRange(rowIndex,6,1,4).setValues([['BLOCKED',a.note,old ? old.row[7] : now,new Date()]]);
+        blocked++;
+      }
+    });
+    // One audit row per leader/day. Preview cannot modify relationship records.
+    var day = Utilities.formatDate(now,Session.getScriptTimeZone(),'yyyy-MM-dd');
+    var key = reporter + '|' + day;
+    var index = logs.rows.findIndex(function(r){return r[0] === key;});
+    if(index < 0) logs.sheet.appendRow([key,reporter,now,now,body.candidates.length,created,matching,invalid]);
+    else {
+      var prev = logs.rows[index];
+      logs.sheet.getRange(index+2,4,1,5).setValues([[now,Math.max(Number(prev[4])||0,body.candidates.length),(Number(prev[5])||0)+created,Math.max(Number(prev[6])||0,matching),Math.max(Number(prev[7])||0,invalid)]]);
+    }
+    SpreadsheetApp.flush();
+    return {success:true,recoveryVersion:2,preview:preview,applied:applied,blocked:blocked,matching:matching,invalid:invalid};
+  } finally {lock.releaseLock();}
+}
