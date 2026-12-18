@@ -149,7 +149,7 @@ function groupsAuthorizedForLeader_(viewerUid, leaders, groups, assignments) {
   return result;
 }
 
-function presentNetwork_(viewerUid, leaders, groups, assignments) {
+function presentNetwork_(viewerUid, leaders, groups, assignments, showAllMemberships) {
   var id = String(viewerUid == null ? '' : viewerUid).trim();
   var viewer = null;
   var list = leaders || [];
@@ -171,6 +171,18 @@ function presentNetwork_(viewerUid, leaders, groups, assignments) {
     };
     var supervisor = copy.leaderUid === id ? id : '';
     var links = (assignments || []).filter(function (link) { return link.status === 'APPROVED' && link.groupUid === copy.uid; });
+    // Dashboard membership can overlap; the separately authorized reporting list stays unique.
+    if (showAllMemberships && viewer && isHubPastor_(viewer)) {
+      var linkActive = String(group.active).trim().toUpperCase() !== 'NO';
+      if (copy.leaderUid === id || (linkActive && links.some(function (link) { return link.supervisorUid === id; }))) directGroups.push(copy);
+      list.forEach(function (person) {
+        if (person.uid === id || supervisorUid_(person) !== id) return;
+        if (person.uid !== copy.leaderUid && !(linkActive && links.some(function (link) { return link.supervisorUid === person.uid; }))) return;
+        if (!byLeader[person.uid]) byLeader[person.uid] = [];
+        if (!byLeader[person.uid].some(function (g) { return g.uid === copy.uid; })) byLeader[person.uid].push(copy);
+      });
+      continue;
+    }
     if (!supervisor && links.some(function (link) { return link.supervisorUid === id; })) supervisor = id;
     if (!supervisor && viewer && isHubPastor_(viewer)) {
       var candidates = list.filter(function (person) { return person.uid !== id && supervisorUid_(person) === id; });
@@ -635,7 +647,7 @@ function handleGetHubDashboard_(uid) {
   if (!readSheet_('GroupAssignments')) return { success: false, message: 'Supervision setup is not complete.' };
   var groups = mapGroups_(readSheet_('Groups'));
   var links = readGroupAssignments_();
-  var network = presentNetwork_(id, leaders, groups, links);
+  var network = presentNetwork_(id, leaders, groups, links, true);
   var listed = presentLeaderGroups_(id, leaders, groups, links);
   if (!listed.success) return listed;
   var requests = links.filter(function (link) { return link.supervisorUid === id; });
