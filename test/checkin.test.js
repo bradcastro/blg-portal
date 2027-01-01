@@ -96,6 +96,24 @@ test('a leader cannot select another leader\'s group that shares the same digits
     groupUid: 'BLG-00561',
     leaderUid: 'BLG-00770'
   }), null);
+  const hint = checkin.collisionSwitchHint('BLG-00561', {
+    found: true,
+    groupUid: 'BLG-00561',
+    groupName: 'Riverside Group',
+    leaderUid: 'BLG-00770',
+    leaderFirst: 'Samuel',
+    leaderLast: 'Doe'
+  }, listed.groups);
+  assert.equal(hint.switchUid, 'BLG-00770');
+  assert.match(hint.message, /Did you register Riverside Group\?/);
+  assert.match(hint.message, /BLG-00770/);
+  assert.equal(JSON.stringify(hint).includes('@'), false);
+  assert.equal(checkin.collisionSwitchHint('BLG-00561', {
+    found: true,
+    groupUid: 'BLG-00561',
+    groupName: 'Riverside Group',
+    leaderUid: 'BLG-00770'
+  }, [{ uid: 'BLG-00561', name: 'Riverside Group' }]), null);
 });
 
 test('check-in groups stay inside the same network as reports', function () {
@@ -375,6 +393,7 @@ test('portal pages share the ISO week helper, list Sierra Leone, and retire the 
   assert.match(index, /data-cap-today/);
   assert.match(hub, /data-cap-today/);
   assert.match(index, /Your leader number/);
+  assert.match(index, /Use this leader number for weekly check-in/);
   assert.doesNotMatch(oldPortal, /script\.google\.com/);
   assert.doesNotMatch(oldLeader, /script\.google\.com/);
   assert.match(oldPortal, /index\.html/);

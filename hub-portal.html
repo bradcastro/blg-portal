@@ -1668,7 +1668,7 @@ function openCheckin(groupUID, groupName, leaderName, leaderUid) {
   hubCheckinRequestId = BLGCheckin.createRequestId();
   document.getElementById('checkin-group-uid').value = groupUID;
   const leaderBit = leaderName ? ' · Leader ' + leaderName + ' ' + lid(leaderUid || (session && session.uid)) : '';
-  document.getElementById('checkin-group-label').textContent = (groupName || 'Group') + ' · ' + gid(groupUID) + leaderBit + '. Spreadsheet ID ' + BLGCheckin.canonicalUid(groupUID) + '.';
+  document.getElementById('checkin-group-label').textContent = (groupName || 'Group') + ' · ' + gid(groupUID) + leaderBit + '.';
   document.getElementById('checkin-date').max = BLGCheckin.localToday();
   document.getElementById('checkin-date').value = BLGCheckin.localToday();
   document.getElementById('checkin-count').value = '';
