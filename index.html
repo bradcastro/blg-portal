@@ -46,7 +46,8 @@
   .main { background:var(--cream); min-height:100vh; }
   .main-inner { max-width:900px; margin:0 auto; padding:60px 20px 100px; }
   .tab-bar { display:flex; background:var(--navy); border-radius:var(--r-lg); padding:6px; gap:4px; margin-bottom:48px; box-shadow:var(--shadow-lg); }
-  .tab-btn { flex:1; padding:14px 10px; border-radius:10px; border:none !important; background:transparent !important; font-family:'DM Sans',sans-serif !important; font-size:14px !important; font-weight:600 !important; color:#ffffff !important; cursor:pointer; transition:all 0.2s; white-space:nowrap; opacity:0.65; }
+  .tab-btn { flex:1; padding:14px 8px; border-radius:10px; border:none !important; background:transparent !important; font-family:'DM Sans',sans-serif !important; font-size:13px !important; font-weight:600 !important; color:#ffffff !important; cursor:pointer; transition:all 0.2s; white-space:nowrap; opacity:0.65; }
+  @media(max-width:420px){ .tab-btn { font-size:12px !important; padding:12px 6px; } }
   .tab-btn:hover { opacity:1; background:rgba(255,255,255,0.1) !important; }
   .tab-btn.active { background:var(--gold) !important; color:var(--navy) !important; opacity:1; font-weight:700 !important; box-shadow:0 2px 10px rgba(201,146,42,0.4); }
   .panel { display:none; }
@@ -126,10 +127,20 @@
   .verified-box.show { display:flex; }
   .err-box { display:none; background:#FFF0F0; border:1.5px solid var(--red); border-radius:9px; padding:10px 14px; margin-top:8px; font-size:14px; color:#7A1F1F; }
   .err-box.show { display:block; }
-  .success-card { background:linear-gradient(135deg,#0F1F3D,#1A3260); border-radius:var(--r-lg); padding:40px; text-align:center; display:none; }
+  .success-card { background:linear-gradient(135deg,#0F1F3D,#1A3260); border-radius:var(--r-lg); padding:40px 24px; text-align:center; display:none; }
+  @media(max-width:600px){ .success-card { padding:28px 16px; } }
   .success-card h3 { font-family:'Playfair Display',serif; font-size:24px; color:#fff; margin-bottom:10px; }
   .success-card p { color:rgba(255,255,255,0.6); font-size:15px; margin-bottom:16px; }
   .uid-badge { display:inline-block; background:rgba(201,146,42,0.2); border:1.5px solid var(--gold); color:var(--gold-light); font-size:22px; font-weight:600; letter-spacing:0.12em; padding:12px 28px; border-radius:10px; margin:4px; }
+  .uid-badge.leader-hero { font-size:clamp(26px,8vw,34px); padding:16px 22px; letter-spacing:0.08em; }
+  .uid-badge.group-sub { font-size:16px; letter-spacing:0.08em; padding:8px 16px; background:rgba(42,157,92,0.18); border-color:#7DCEA0; color:#D5F5E3; }
+  .success-kicker { font-size:11px; color:rgba(255,255,255,0.45); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px; }
+  .success-help { color:rgba(255,255,255,0.72) !important; font-size:14px !important; margin:10px 0 0 !important; }
+  .success-actions { display:flex; flex-direction:column; gap:10px; margin-top:28px; }
+  .success-actions .btn-outline { color:#fff; border-color:rgba(255,255,255,0.28); margin-top:0; }
+  .success-actions .btn-outline:hover { border-color:var(--gold); color:var(--gold-light); }
+  .hint-box { background:#EEF6FF; border:1.5px solid #2B4D8C; border-radius:9px; padding:12px 14px; margin:12px 0; font-size:14px; color:var(--text-mid); line-height:1.5; }
+  .hint-box button { margin-top:10px; width:100%; }
   .week-badge { display:inline-flex; align-items:center; gap:8px; background:var(--navy); color:var(--gold-light); border-radius:8px; padding:8px 16px; font-size:13px; font-weight:500; margin-bottom:24px; }
   .transfer-section { border-top:1px solid var(--border); margin-top:28px; padding-top:24px; }
   .transfer-toggle { display:flex; align-items:center; gap:10px; cursor:pointer; color:var(--red); font-size:14px; font-weight:500; background:none; border:1.5px solid rgba(194,59,59,0.3); border-radius:9px; padding:10px 16px; width:100%; justify-content:center; transition:all 0.2s; }
@@ -179,6 +190,7 @@
       <div class="nav-links">
         <button class="nav-btn outline" onclick="setTab('register')">Register</button>
         <button class="nav-btn outline" onclick="setTab('checkin')">Check-In</button>
+        <button class="nav-btn outline" onclick="setTab('addgroup')">Add Group</button>
         <a class="nav-btn filled" href="hub-portal.html">🏛 Hub Portal</a>
       </div>
     </nav>
@@ -196,7 +208,8 @@
   <div class="main-inner">
     <div class="tab-bar">
       <button class="tab-btn active" id="tab-register" onclick="setTab('register')">✦ Register</button>
-      <button class="tab-btn" id="tab-checkin" onclick="setTab('checkin')">📋 Weekly Check-In</button>
+      <button class="tab-btn" id="tab-checkin" onclick="setTab('checkin')">📋 Check-In</button>
+      <button class="tab-btn" id="tab-addgroup" onclick="setTab('addgroup')">➕ Add Group</button>
     </div>
 
     <!-- REGISTER -->
@@ -204,7 +217,7 @@
       <div class="section-head">
         <div class="gold-line"></div>
         <h2>Leader Registration</h2>
-        <p>Register once. Your first group is created automatically and you'll receive your Group ID on the next screen.</p>
+        <p>Register once. Your first group is created automatically. The next screen shows your leader number for weekly check-in.</p>
       </div>
       <div class="card" id="reg-form-card">
         <div class="section-label">Your Information</div>
@@ -273,14 +286,20 @@
       <div class="success-card" id="reg-success">
         <div style="font-size:44px;margin-bottom:14px">✦</div>
         <h3>Welcome to the BLG Network!</h3>
-        <p>Your registration is confirmed. Your leader number and your group number are different. Write both down. Weekly check-in starts with the leader number.</p>
-        <div style="margin:20px 0">
-          <div style="font-size:11px;color:rgba(255,255,255,0.45);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px">Your group number</div>
-          <div class="uid-badge" id="reg-group-uid">GRP-00000</div>
-          <p style="color:rgba(255,255,255,0.55);font-size:13px;margin-top:8px">Spreadsheet ID (unchanged): <span id="reg-group-sheet">BLG-00000</span></p>
-          <p style="color:rgba(255,255,255,0.55);font-size:13px;margin-top:4px">Your leader number: <span id="reg-leader-uid">—</span></p>
+        <p>Your registration is confirmed. Your leader number and your group number are different. Write both down.</p>
+        <div style="margin:20px 0 8px">
+          <div class="success-kicker">Your leader number</div>
+          <div class="uid-badge leader-hero" id="reg-leader-uid">BLG-00000</div>
+          <p class="success-help">Use this leader number for weekly check-in.</p>
         </div>
-        <button class="submit-btn" style="margin-top:28px;background:var(--gold);color:var(--navy)" onclick="setTab('checkin')">Go to Weekly Check-In →</button>
+        <div style="margin:18px 0 0">
+          <div class="success-kicker">Your first group</div>
+          <div class="uid-badge group-sub" id="reg-group-uid">GRP-00000</div>
+        </div>
+        <div class="success-actions">
+          <button class="submit-btn" style="background:var(--gold);color:var(--navy)" onclick="goToWeeklyCheckin()">Go to Weekly Check-In →</button>
+          <button type="button" class="btn-outline" onclick="goToAddGroup()">Add another group</button>
+        </div>
       </div>
     </div>
 
@@ -319,11 +338,12 @@
               <div><strong id="ci-leader-name">—</strong><br><span style="font-size:12px;color:#1A5C38" id="ci-leader-place">—</span></div>
             </div>
             <div class="warn-box" id="ci-collision" style="display:none"></div>
+            <div class="hint-box" id="ci-collision-hint" style="display:none"></div>
             <label for="ci-group-filter">Choose your group</label>
             <input type="search" id="ci-group-filter" placeholder="Find a group by name or number" style="margin:8px 0 12px" oninput="renderGroupChoices()">
             <div id="ci-group-list"></div>
             <p id="ci-group-empty" class="field-hint" style="display:none">No groups are linked to this leader number yet. Ask your hub leader to check the registry.</p>
-            <p style="font-size:13px;margin-top:14px"><a href="hub-portal.html" style="color:var(--gold)">Reporting for many groups? Open the Hub Portal.</a><br><a href="#" onclick="resetCheckin();return false;" style="color:var(--text-soft)">Use a different leader number</a></p>
+            <p style="font-size:13px;margin-top:14px"><a href="#" onclick="goToAddGroup();return false;" style="color:var(--gold)">Add another group you lead</a><br><a href="hub-portal.html" style="color:var(--gold)">Reporting for many groups? Open the Hub Portal.</a><br><a href="#" onclick="resetCheckin();return false;" style="color:var(--text-soft)">Use a different leader number</a></p>
           </div>
 
           <div id="ci-confirm-step" style="display:none">
@@ -478,6 +498,7 @@
             <div class="confirm-cell"><div class="confirm-label">Week</div><div class="confirm-value" id="ci-conf-week">—</div></div>
           </div>
           <button class="btn-outline" onclick="resetCheckin()">Log Another Group</button>
+          <button class="btn-outline" onclick="goToAddGroup()">Add another group</button>
         </div>
 
         <div class="checkin-success" id="ci-queued">
@@ -485,6 +506,7 @@
           <h3>Saved on this phone</h3>
           <p id="ci-queued-msg">This check-in is not confirmed yet. It will send when the phone is online. Do not enter this meeting again.</p>
           <button class="btn-outline" onclick="resetCheckin()">Back</button>
+          <button class="btn-outline" onclick="goToAddGroup()">Add another group</button>
         </div>
 
         <div class="checkin-success" id="tr-success">
@@ -497,6 +519,79 @@
           </div>
           <p style="font-size:13px;color:var(--text-soft);margin-top:4px">This group continues to count toward your Global Impact report.</p>
           <button class="submit-btn gold" style="margin-top:16px" onclick="resetCheckin()">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADD GROUP -->
+    <div class="panel" id="panel-addgroup">
+      <div class="section-head">
+        <div class="gold-line"></div>
+        <h2>Add another group</h2>
+        <p>Already registered? Create another group under your leader number. Weekly check-in still starts with the leader number.</p>
+      </div>
+      <div class="card" id="ag-form-card">
+        <div class="info-box">Each new group gets its own group number. Your leader number stays the same.</div>
+        <div class="form-group" style="margin-bottom:16px">
+          <label for="ag-leader-suffix">Your leader number *</label>
+          <div style="display:flex;gap:10px;align-items:flex-start">
+            <div class="id-wrap">
+              <div class="blg-input-wrap" id="ag-leader-wrap">
+                <span class="blg-prefix">BLG-</span>
+                <input type="text" class="blg-suffix-input" id="ag-leader-suffix" placeholder="00001" maxlength="5" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')findAddGroupLeader()">
+              </div>
+              <div class="err-box" id="ag-leader-error"></div>
+            </div>
+            <button type="button" class="verify-btn" id="ag-leader-verify" onclick="findAddGroupLeader()">Find leader →</button>
+          </div>
+        </div>
+        <div class="verified-box" id="ag-verified">
+          <span>✅</span>
+          <div>Leader: <strong id="ag-verified-name">—</strong><br><span style="font-size:12px;color:#1A5C38" id="ag-verified-uid">—</span></div>
+        </div>
+        <div id="ag-form" style="display:none;margin-top:18px">
+          <div class="form-grid">
+            <div class="form-group full"><label for="ag-name">Group name *</label><input type="text" id="ag-name" placeholder="e.g. Evening Listeners"></div>
+            <div class="form-group">
+              <label for="ag-country">Country *</label>
+              <select id="ag-country" onchange="onCountryChange('ag')">
+                <option value="">Select country...</option>
+                <option>United States</option><option>Canada</option><option>Australia</option>
+                <option>United Kingdom</option><option>Nigeria</option><option>Kenya</option>
+                <option>South Africa</option><option>Ghana</option><option>Uganda</option>
+                <option>Tanzania</option><option>Rwanda</option><option>Ethiopia</option>
+                <option>Zimbabwe</option><option>Liberia</option><option>Sierra Leone</option><option>Philippines</option>
+                <option>India</option><option>Brazil</option><option>Mexico</option>
+                <option>Colombia</option><option>Germany</option><option>France</option>
+                <option>Netherlands</option><option>South Korea</option><option>Indonesia</option>
+                <option>Malaysia</option><option>Singapore</option><option>New Zealand</option>
+                <option>Jamaica</option><option>Trinidad and Tobago</option><option>Other</option>
+              </select>
+            </div>
+            <div class="form-group" id="ag-state-group" style="display:none">
+              <label id="ag-state-label">State *</label>
+              <select id="ag-state"><option value="">Select...</option></select>
+            </div>
+            <div class="form-group"><label for="ag-city">City *</label><input type="text" id="ag-city" placeholder="Group's city"></div>
+          </div>
+          <button class="submit-btn gold" id="ag-btn" onclick="submitAddGroup()">Create New Group →</button>
+        </div>
+      </div>
+      <div class="success-card" id="ag-success">
+        <div style="font-size:40px;margin-bottom:12px">✦</div>
+        <h3>New Group Created!</h3>
+        <p>Weekly check-in still starts with your leader number.</p>
+        <div style="margin:16px 0 8px">
+          <div class="success-kicker">Your leader number</div>
+          <div class="uid-badge leader-hero" id="ag-leader-hero">BLG-00000</div>
+        </div>
+        <div style="margin:14px 0 0">
+          <div class="success-kicker">New group</div>
+          <div class="uid-badge group-sub" id="ag-new-uid">GRP-00000</div>
+        </div>
+        <div class="success-actions">
+          <button class="submit-btn" style="background:var(--gold);color:var(--navy)" onclick="goToWeeklyCheckin()">Go to Weekly Check-In →</button>
+          <button type="button" class="btn-outline" onclick="resetAddGroup()">Add another group</button>
         </div>
       </div>
     </div>
@@ -585,6 +680,9 @@ let selectedGroup = null;
 let ciMet = null;
 let pendingRequestId = '';
 let flushingQueue = false;
+let knownLeaderUid = '';
+let addGroupLeader = null;
+let agTimer = null;
 
 function escHtml(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
@@ -628,7 +726,7 @@ function capMeetingDates(){
 
 // ── TABS ──
 function setTab(t){
-  ['register','checkin'].forEach(x=>{
+  ['register','checkin','addgroup'].forEach(x=>{
     document.getElementById('tab-'+x).classList.toggle('active',x===t);
     document.getElementById('panel-'+x).classList.toggle('active',x===t);
   });
@@ -637,6 +735,40 @@ function setTab(t){
     capMeetingDates();
     if(!document.getElementById('ci-date').value) document.getElementById('ci-date').value=todayStr();
   }
+}
+
+function rememberLeader(uid) {
+  const id = BLGCheckin.leaderLabel(uid || '');
+  if (!/^BLG-\d{5}$/.test(id)) return '';
+  knownLeaderUid = id;
+  const session = getSession();
+  session.lastLeaderUid = id;
+  setSession(session);
+  return id;
+}
+
+function leaderDigits(uid) {
+  const match = /^BLG-(\d{5})$/.exec(BLGCheckin.canonicalUid(uid || ''));
+  return match ? match[1] : '';
+}
+
+function goToWeeklyCheckin() {
+  const uid = knownLeaderUid || (getSession().lastLeaderUid || '');
+  resetCheckin();
+  setTab('checkin');
+  const digits = leaderDigits(uid);
+  if (!digits) return;
+  document.getElementById('ci-leader-suffix').value = digits;
+  findLeaderGroups();
+}
+
+function goToAddGroup() {
+  setTab('addgroup');
+  const uid = knownLeaderUid || (verifiedLeader && verifiedLeader.uid) || (getSession().lastLeaderUid || '');
+  const digits = leaderDigits(uid);
+  if (!digits) return;
+  document.getElementById('ag-leader-suffix').value = digits;
+  findAddGroupLeader();
 }
 
 // ── REGISTER ──
@@ -733,14 +865,13 @@ async function submitRegistration(){
   try{
     const r=await apiPost({ type:'registration', first, last, email, phone, country, state, city, referral, hubPastor, hubPastorName });
     if(r.success){
-      const s=getSession(); s.lastLeaderUid=BLGCheckin.leaderLabel(r.leaderUid||r.uid||''); s.lastGroupUid=r.groupUid; setSession(s);
+      const leaderId=rememberLeader(r.leaderUid||r.leaderUID||r.uid||'');
+      const s=getSession(); s.lastGroupUid=r.groupUid; setSession(s);
       document.getElementById('reg-form-card').style.display='none';
       document.getElementById('reg-success').style.display='block';
       const sheetId=BLGCheckin.canonicalUid(r.groupUid||'');
       document.getElementById('reg-group-uid').textContent=BLGCheckin.groupLabel(sheetId);
-      document.getElementById('reg-group-sheet').textContent=sheetId;
-      const leaderId=BLGCheckin.leaderLabel(r.leaderUid||r.leaderUID||'');
-      document.getElementById('reg-leader-uid').textContent=leaderId && leaderId!==sheetId ? leaderId : 'Use the leader number you were given. It is not the group number.';
+      document.getElementById('reg-leader-uid').textContent=leaderId || 'Use the leader number you were given. It is not the group number.';
     } else if(r.error==='EMAIL_EXISTS'){
       showToast('This email is already registered.','error');
       btn.disabled=false; btn.innerHTML='Register as a BLG Leader →';
@@ -846,6 +977,7 @@ async function findLeaderGroups() {
     return;
   }
   verifiedLeader = BLGCheckin.publicLeader(Object.assign({ uid: uid }, leaderRes.body));
+  rememberLeader(verifiedLeader.uid);
   const groupRes = await query('lookupGroup');
   const listRes = await query('getLeaderGroups');
   if (!lookupGuard.isCurrent('leader', token)) return;
@@ -870,12 +1002,15 @@ async function findLeaderGroups() {
   }
   leaderGroups = listed.groups;
   const collision = groupRes.kind === 'ok' ? BLGCheckin.collisionWarning(uid, groupRes.body) : null;
+  const switchHint = groupRes.kind === 'ok' ? BLGCheckin.collisionSwitchHint(uid, groupRes.body, leaderGroups) : null;
   document.getElementById('ci-leader-chip').textContent = BLGCheckin.leaderLabel(verifiedLeader.uid);
   document.getElementById('ci-leader-name').textContent = (verifiedLeader.first + ' ' + verifiedLeader.last).trim();
   document.getElementById('ci-leader-place').textContent = [verifiedLeader.city, verifiedLeader.country].filter(Boolean).join(', ');
   const box = document.getElementById('ci-collision');
+  const hintBox = document.getElementById('ci-collision-hint');
   if (!collision) {
     box.style.display = 'none';
+    box.textContent = '';
   } else {
     const inList = BLGCheckin.groupIsSelectable(leaderGroups, collision.groupUid);
     const who = collision.leaderName ? collision.leaderName + ' (' + BLGCheckin.leaderLabel(collision.leaderUid) + ')' : BLGCheckin.leaderLabel(collision.leaderUid);
@@ -884,6 +1019,17 @@ async function findLeaderGroups() {
     box.textContent = inList
       ? 'Your leader number is also group ' + groupBit + ', led by ' + who + '. Choose that group only if it is the one you mean.'
       : 'Your leader number is also group ' + groupBit + ', led by ' + who + '. That group is not yours, so this check-in will not be sent there.';
+  }
+  if (!switchHint) {
+    hintBox.style.display = 'none';
+    hintBox.innerHTML = '';
+  } else {
+    hintBox.style.display = 'block';
+    hintBox.innerHTML = escHtml(switchHint.message) +
+      '<button type="button" class="submit-btn gold" id="ci-switch-leader">Use ' + escHtml(switchHint.switchUid) + '</button>';
+    document.getElementById('ci-switch-leader').addEventListener('click', function () {
+      switchToLeaderNumber(switchHint.switchUid);
+    });
   }
   document.getElementById('ci-leader-step').style.display = 'none';
   document.getElementById('ci-groups-step').style.display = 'block';
@@ -920,8 +1066,15 @@ function groupSummaryHtml() {
     '<h3>' + escHtml(selectedGroup.name || 'Untitled group') + '</h3>' +
     '<div><span class="id-chip group">' + escHtml(BLGCheckin.groupLabel(selectedGroup.uid)) + '</span></div>' +
     '<p style="margin-top:8px">Leader: <strong>' + escHtml(selectedGroup.leaderName || 'Unknown') + '</strong> <span class="id-chip leader">' + escHtml(BLGCheckin.leaderLabel(selectedGroup.leaderUid)) + '</span></p>' +
-    '<p class="field-hint">' + escHtml([selectedGroup.city, selectedGroup.country].filter(Boolean).join(', ')) + '</p>' +
-    '<p class="field-hint">Spreadsheet ID (unchanged): ' + escHtml(selectedGroup.uid) + '</p>';
+    '<p class="field-hint">' + escHtml([selectedGroup.city, selectedGroup.country].filter(Boolean).join(', ')) + '</p>';
+}
+
+function switchToLeaderNumber(uid) {
+  const digits = leaderDigits(uid);
+  if (!digits) return;
+  resetCheckin();
+  document.getElementById('ci-leader-suffix').value = digits;
+  findLeaderGroups();
 }
 
 function chooseGroup(uid) {
@@ -970,6 +1123,10 @@ function resetCheckin(){
   document.getElementById('ci-attendance').style.display='none';
   document.getElementById('ci-leader-suffix').value='';
   showLeaderError('', '');
+  document.getElementById('ci-collision').style.display = 'none';
+  document.getElementById('ci-collision').textContent = '';
+  document.getElementById('ci-collision-hint').style.display = 'none';
+  document.getElementById('ci-collision-hint').innerHTML = '';
   document.getElementById('transfer-form').classList.remove('show');
   document.getElementById('ci-count').value='';
   document.getElementById('ci-group-filter').value='';
@@ -1067,8 +1224,8 @@ async function submitCheckin(){
   const result = await BLGCheckin.fetchJson(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) }, { retries: 2, timeoutMs: 20000 });
   const outcome = BLGCheckin.interpretCheckinResult(result);
   if (outcome.state === 'saved') {
+    rememberLeader(verifiedLeader ? verifiedLeader.uid : '');
     const session = getSession();
-    session.lastLeaderUid = verifiedLeader ? verifiedLeader.uid : '';
     session.lastGroupUid = selectedGroup.uid;
     setSession(session);
     BLGCheckin.clearDraft(localStorage);
@@ -1163,6 +1320,119 @@ async function submitTransfer(){
   btn.disabled=false; btn.innerHTML='Confirm Transfer of Leadership →';
 }
 
+// ── ADD GROUP ──
+function showAddGroupError(message) {
+  const box = document.getElementById('ag-leader-error');
+  const wrap = document.getElementById('ag-leader-wrap');
+  wrap.classList.remove('field-ok', 'field-error');
+  if (!message) { box.classList.remove('show'); box.textContent = ''; return; }
+  wrap.classList.add('field-error');
+  box.textContent = message;
+  box.classList.add('show');
+}
+
+async function findAddGroupLeader() {
+  const digits = document.getElementById('ag-leader-suffix').value.replace(/\D/g, '').slice(0, 5);
+  document.getElementById('ag-leader-suffix').value = digits;
+  document.getElementById('ag-verified').classList.remove('show');
+  document.getElementById('ag-form').style.display = 'none';
+  addGroupLeader = null;
+  if (digits.length < 5) {
+    showAddGroupError('Enter all 5 digits of your leader number.');
+    return;
+  }
+  const uid = 'BLG-' + digits;
+  const token = lookupGuard.start('addgroup');
+  const btn = document.getElementById('ag-leader-verify');
+  btn.disabled = true;
+  btn.textContent = 'Looking…';
+  showAddGroupError('');
+  try {
+    const result = await BLGCheckin.fetchJson(API + '?' + new URLSearchParams({ type: 'lookupLeader', uid: uid }), { method: 'GET' }, { retries: 1, timeoutMs: 20000 });
+    if (!lookupGuard.isCurrent('addgroup', token)) return;
+    if (result.kind !== 'ok') {
+      showAddGroupError(result.message);
+      return;
+    }
+    const looked = BLGCheckin.lookupMessage(result.body, 'Leader ' + BLGCheckin.leaderLabel(uid));
+    if (looked.kind !== 'found') {
+      showAddGroupError(looked.message);
+      return;
+    }
+    addGroupLeader = BLGCheckin.publicLeader(Object.assign({ uid: uid }, result.body));
+    rememberLeader(addGroupLeader.uid);
+    document.getElementById('ag-leader-wrap').classList.add('field-ok');
+    document.getElementById('ag-verified-name').textContent = (addGroupLeader.first + ' ' + addGroupLeader.last).trim();
+    document.getElementById('ag-verified-uid').textContent = BLGCheckin.leaderLabel(addGroupLeader.uid);
+    document.getElementById('ag-verified').classList.add('show');
+    document.getElementById('ag-form').style.display = 'block';
+    if (!document.getElementById('ag-country').value && addGroupLeader.country) {
+      document.getElementById('ag-country').value = addGroupLeader.country;
+      onCountryChange('ag');
+    }
+    if (!document.getElementById('ag-city').value && addGroupLeader.city) {
+      document.getElementById('ag-city').value = addGroupLeader.city;
+    }
+  } catch (e) {
+    if (!lookupGuard.isCurrent('addgroup', token)) return;
+    showAddGroupError(e.message || 'The registry had a problem. Your number may be correct. Wait and try again.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Find leader →';
+  }
+}
+
+async function submitAddGroup() {
+  if (!addGroupLeader) { showToast('Find your leader number first.', 'error'); return; }
+  const name = document.getElementById('ag-name').value.trim();
+  const country = document.getElementById('ag-country').value;
+  const city = document.getElementById('ag-city').value.trim();
+  const state = document.getElementById('ag-state').value || '';
+  if (!name) { showToast('Please enter a group name.', 'error'); return; }
+  if (!country || !city) { showToast('Please fill in the country and city.', 'error'); return; }
+  if (STATE_DATA[country] && !state) { showToast('Please select the ' + STATE_DATA[country].label.replace(' *', '') + '.', 'error'); return; }
+  const btn = document.getElementById('ag-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Creating...';
+  try {
+    const r = await apiPost({
+      type: 'addGroup',
+      leaderUid: addGroupLeader.uid,
+      groupName: name,
+      country: country,
+      state: state,
+      city: city
+    });
+    if (r.success) {
+      const groupUid = BLGCheckin.canonicalUid(r.groupUid || r.uid || '');
+      const session = getSession();
+      session.lastGroupUid = groupUid;
+      setSession(session);
+      rememberLeader(addGroupLeader.uid);
+      document.getElementById('ag-form-card').style.display = 'none';
+      document.getElementById('ag-success').style.display = 'block';
+      document.getElementById('ag-leader-hero').textContent = BLGCheckin.leaderLabel(addGroupLeader.uid);
+      document.getElementById('ag-new-uid').textContent = BLGCheckin.groupLabel(groupUid);
+      showToast('New group created.', 'success');
+    } else if (r.error === 'LEADER_NOT_FOUND') {
+      showToast('That leader number is not in the registry.', 'error');
+    } else {
+      throw new Error(r.error || r.message || 'The group was not created.');
+    }
+  } catch (e) {
+    showToast(e.message || 'No connection. The group was not created.', 'error');
+  }
+  btn.disabled = false;
+  btn.innerHTML = 'Create New Group →';
+}
+
+function resetAddGroup() {
+  document.getElementById('ag-success').style.display = 'none';
+  document.getElementById('ag-form-card').style.display = 'block';
+  document.getElementById('ag-name').value = '';
+  if (addGroupLeader) document.getElementById('ag-form').style.display = 'block';
+}
+
 // ── TOAST ──
 function showToast(msg,type=''){
   const t=document.getElementById('toast'); t.textContent=msg;
@@ -1180,6 +1450,16 @@ document.getElementById('ci-leader-suffix').addEventListener('input', function (
   if (this.value.length < 5) { lookupGuard.start('leader'); return; }
   findLeaderGroups();
 });
+document.getElementById('ag-leader-suffix').addEventListener('input', function () {
+  this.value = this.value.replace(/\D/g, '').slice(0, 5);
+  document.getElementById('ag-verified').classList.remove('show');
+  document.getElementById('ag-form').style.display = 'none';
+  addGroupLeader = null;
+  if (this.value.length < 5) { lookupGuard.start('addgroup'); showAddGroupError(''); return; }
+  clearTimeout(agTimer);
+  agTimer = setTimeout(findAddGroupLeader, 400);
+});
+knownLeaderUid = leaderDigits(getSession().lastLeaderUid) ? BLGCheckin.leaderLabel(getSession().lastLeaderUid) : '';
 ['ci-count','ci-new-count','ci-decision-notes','ci-testimony-notes','ci-new-leader-name'].forEach(function (id) {
   const node = document.getElementById(id);
   if (node) node.addEventListener('input', rememberDraft);

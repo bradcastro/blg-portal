@@ -420,6 +420,24 @@
     };
   }
 
+  // When someone types a group’s digits as a leader number, the colliding
+  // group is led by a different person. Offer that group’s leader number.
+  function collisionSwitchHint(leaderUid, groupLookup, selectableGroups) {
+    var warning = collisionWarning(leaderUid, groupLookup);
+    if (!warning) return null;
+    if (groupIsSelectable(selectableGroups, warning.groupUid)) return null;
+    var groupName = warning.groupName || groupLabel(warning.groupUid);
+    var switchUid = leaderLabel(warning.leaderUid);
+    return {
+      groupUid: warning.groupUid,
+      groupName: groupName,
+      leaderUid: warning.leaderUid,
+      leaderName: warning.leaderName,
+      switchUid: switchUid,
+      message: 'Did you register ' + groupName + '? Your leader number is ' + switchUid + '. Use that number instead.'
+    };
+  }
+
   function readJson(storage, key) {
     try {
       var parsed = JSON.parse(storage.getItem(key) || 'null');
@@ -514,16 +532,19 @@ function demoResult(url, options) {
 }
 
   function demoBody(type, body) {
-    var leader = {
-      success: true,
-      found: true,
-      uid: 'BLG-00561',
-      first: 'Amina',
-      last: 'Kollie',
-      country: 'Liberia',
-      city: 'Buchanan',
-      role: 'Hub Pastor',
-      reportsTo: ''
+    var leaders = {
+      'BLG-00561': {
+        success: true, found: true, uid: 'BLG-00561', first: 'Amina', last: 'Kollie',
+        country: 'Liberia', city: 'Buchanan', role: 'Hub Pastor', reportsTo: ''
+      },
+      'BLG-00770': {
+        success: true, found: true, uid: 'BLG-00770', first: 'Samuel', last: 'Doe',
+        country: 'Liberia', city: 'Owensgrove', role: 'Partner Pastor', reportsTo: 'BLG-00561'
+      },
+      'BLG-00901': {
+        success: true, found: true, uid: 'BLG-00901', first: 'Practice', last: 'Leader',
+        country: 'Liberia', city: 'Buchanan', role: 'Partner Pastor', reportsTo: ''
+      }
     };
     var own = [
       { uid: 'BLG-00556', name: 'Morning Listeners', city: 'Buchanan', country: 'Liberia', checkinsThisWeek: 0 },
@@ -531,24 +552,51 @@ function demoResult(url, options) {
       { uid: 'BLG-00811', name: 'School Yard', city: 'Buchanan', country: 'Liberia', checkinsThisWeek: 0 },
       { uid: 'BLG-00812', name: 'River Chapel', city: 'Buchanan', country: 'Liberia', checkinsThisWeek: 0 }
     ];
+    var groups = {
+      'BLG-00561': {
+        success: true, found: true, groupUid: 'BLG-00561', groupName: 'Riverside Group',
+        leaderUid: 'BLG-00770', leaderFirst: 'Samuel', leaderLast: 'Doe',
+        country: 'Liberia', city: 'Owensgrove'
+      },
+      'BLG-00556': {
+        success: true, found: true, groupUid: 'BLG-00556', groupName: 'Morning Listeners',
+        leaderUid: 'BLG-00561', leaderFirst: 'Amina', leaderLast: 'Kollie',
+        country: 'Liberia', city: 'Buchanan'
+      },
+      'BLG-00902': {
+        success: true, found: true, groupUid: 'BLG-00902', groupName: 'Practice First Group',
+        leaderUid: 'BLG-00901', leaderFirst: 'Practice', leaderLast: 'Leader',
+        country: 'Liberia', city: 'Buchanan'
+      },
+      'BLG-00903': {
+        success: true, found: true, groupUid: 'BLG-00903', groupName: 'Practice Second Group',
+        leaderUid: 'BLG-00901', leaderFirst: 'Practice', leaderLast: 'Leader',
+        country: 'Liberia', city: 'Buchanan'
+      }
+    };
+    var requested = canonicalUid(body.uid || body.leaderUid || '');
     if (type === 'lookupLeader') {
-      if (canonicalUid(body.uid || '') === 'BLG-00000') return { success: true, found: false };
-      return leader;
+      if (requested === 'BLG-00000') return { success: true, found: false };
+      return leaders[requested] || leaders['BLG-00561'];
     }
     if (type === 'lookupGroup') {
-      return {
-        success: true,
-        found: true,
-        groupUid: 'BLG-00561',
-        groupName: 'Riverside Group',
-        leaderUid: 'BLG-00770',
-        leaderFirst: 'Samuel',
-        leaderLast: 'Doe',
-        country: 'Liberia',
-        city: 'Owensgrove'
-      };
+      return groups[requested] || { success: true, found: false };
     }
     if (type === 'getHierarchy' || type === 'getLeaderGroups') {
+      if (requested === 'BLG-00770') {
+        return {
+          success: true,
+          role: 'Partner Pastor',
+          groups: [{ uid: 'BLG-00561', name: 'Riverside Group', city: 'Owensgrove', country: 'Liberia', leaderUid: 'BLG-00770', leaderName: 'Samuel Doe' }]
+        };
+      }
+      if (requested === 'BLG-00901') {
+        return {
+          success: true,
+          role: 'Partner Pastor',
+          groups: [{ uid: 'BLG-00902', name: 'Practice First Group', city: 'Buchanan', country: 'Liberia', leaderUid: 'BLG-00901', leaderName: 'Practice Leader' }]
+        };
+      }
       return {
         success: true,
         role: 'Hub Pastor',
@@ -562,6 +610,15 @@ function demoResult(url, options) {
           groups: [{ uid: 'BLG-00820', name: 'Palm Grove', city: 'Owensgrove', country: 'Liberia', checkinsThisWeek: 0 }]
         }]
       };
+    }
+    if (type === 'registration') {
+      return { success: true, leaderUid: 'BLG-00901', groupUid: 'BLG-00902', uid: 'BLG-00901' };
+    }
+    if (type === 'addGroup') {
+      var addLeader = canonicalUid(body.leaderUid || '');
+      if (!leaders[addLeader]) return { success: false, error: 'LEADER_NOT_FOUND' };
+      if (!trim(body.groupName)) return { success: false, error: 'GROUP_NAME_REQUIRED' };
+      return { success: true, groupUid: 'BLG-00903', leaderUid: addLeader };
     }
     if (type === 'checkin') return { success: true, duplicate: false };
     if (type === 'batchCheckin') {
@@ -603,6 +660,7 @@ function demoResult(url, options) {
     groupsForCheckin: groupsForCheckin,
     groupIsSelectable: groupIsSelectable,
     collisionWarning: collisionWarning,
+    collisionSwitchHint: collisionSwitchHint,
     loadDraft: loadDraft,
     saveDraft: saveDraft,
     clearDraft: clearDraft,
